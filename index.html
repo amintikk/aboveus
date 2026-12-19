@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>AboveUs · Identifica todo lo que hay en el cielo con tu móvil</title>
+  <meta name="description" content="Apunta tu móvil al cielo y descubre estrellas, constelaciones, planetas, la ISS, Starlink, satélites y aviones en realidad aumentada. Gratis, sin publicidad, sin registro y sin instalar nada.">
+  <link rel="canonical" href="https://aboveus.aminox.dev/">
+  <meta name="theme-color" content="#03050d">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://aboveus.aminox.dev/">
+  <meta property="og:title" content="AboveUs · Todo lo que hay en el cielo, en tu móvil">
+  <meta property="og:description" content="Realidad aumentada para identificar estrellas, planetas, la ISS, Starlink y aviones. Gratis, sin anuncios ni registro.">
+  <meta property="og:image" content="https://aboveus.aminox.dev/og.png">
+  <meta property="og:locale" content="es_ES">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"AboveUs","url":"https://aboveus.aminox.dev/","applicationCategory":"EducationalApplication","operatingSystem":"Any (navegador web)","inLanguage":"es","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"},"description":"Identifica estrellas, constelaciones, planetas, satélites, Starlink, la ISS y aviones apuntando tu móvil al cielo, en realidad aumentada y sin instalar nada."}</script>
+</head>
+<body>
+  <canvas id="stars" aria-hidden="true"></canvas>
+  <header class="nav">
+    <a class="brand" href="/" aria-label="AboveUs">
+      <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><path d="M16 3.5c.5 4.6 2.2 6.9 6.6 7.5-4.4.6-6.1 2.9-6.6 7.5-.5-4.6-2.2-6.9-6.6-7.5 4.4-.6 6.1-2.9 6.6-7.5Z" fill="currentColor"/><path d="M4 27.5h24" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      AboveUs
+    </a>
+    <a class="nav-cta" href="/app/">Explorar el cielo</a>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">Realidad aumentada · gratis · sin registro</p>
+        <h1>Todo lo que hay<br><em>sobre ti</em>, con nombre.</h1>
+        <p class="lead">Apunta el móvil al cielo y AboveUs te dice qué estás viendo: estrellas, constelaciones, planetas, la Estación Espacial Internacional, Starlink, satélites y los aviones que pasan. Toca cualquiera para saber más.</p>
+        <div class="cta-row">
+          <a class="btn primary" href="/app/">Explorar el cielo
+            <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M4 10h11m-4-4 4 4-4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+          <span class="cta-note">Funciona en el navegador. Nada que instalar.</span>
+        </div>
+      </div>
+
+      <figure class="preview" aria-label="Ejemplo de lo que muestra AboveUs al apuntar al cielo">
+        <div class="phone">
+          <div class="screen">
+            <svg class="overlay" viewBox="0 0 300 560" aria-hidden="true">
+              <defs>
+                <linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050a1c"/><stop offset=".72" stop-color="#121c3c"/><stop offset="1" stop-color="#2b2540"/></linearGradient>
+                <radialGradient id="glow"><stop offset="0" stop-color="#ffe7b0" stop-opacity=".8"/><stop offset="1" stop-color="#ffe7b0" stop-opacity="0"/></radialGradient>
+              </defs>
+              <rect width="300" height="560" fill="url(#sk)"/>
+              <g class="tw" fill="#dfe6ff">
+                <circle cx="30" cy="70" r="1"/><circle cx="260" cy="44" r="1.2"/><circle cx="210" cy="120" r=".8"/><circle cx="58" cy="210" r=".9"/>
+                <circle cx="270" cy="250" r="1"/><circle cx="130" cy="40" r=".7"/><circle cx="20" cy="330" r=".8"/><circle cx="250" cy="370" r=".9"/>
+                <circle cx="175" cy="300" r=".7"/><circle cx="96" cy="120" r=".6"/><circle cx="240" cy="190" r=".6"/>
+              </g>
+              <!-- Orion -->
+              <g stroke="#8fb2ff" stroke-opacity=".55" stroke-width="1" fill="none">
+                <path d="M92 250 L118 300 L130 302 L142 304 L170 254 M118 300 L104 356 M142 304 L162 352 M92 250 L131 232 L170 254"/>
+              </g>
+              <g fill="#fff"><circle cx="92" cy="250" r="3.4" fill="#ffc690"/><circle cx="170" cy="254" r="2.6"/><circle cx="118" cy="300" r="2"/><circle cx="130" cy="302" r="2"/><circle cx="142" cy="304" r="2"/><circle cx="104" cy="356" r="2.2"/><circle cx="162" cy="352" r="3.2" fill="#cfe0ff"/><circle cx="131" cy="232" r="1.6"/></g>
+              <text x="100" y="246" class="lbl">Betelgeuse</text>
+              <text x="170" y="368" class="lbl">Rigel</text>
+              <text x="108" y="395" class="cn">ORIÓN</text>
+              <!-- Jupiter -->
+              <circle cx="222" cy="150" r="18" fill="url(#glow)"/><circle cx="222" cy="150" r="5" fill="#f3d9b1"/>
+              <text x="233" y="154" class="pl">Júpiter</text>
+              <!-- ISS -->
+              <path d="M40 120 Q 110 80 190 70" stroke="#ffd36b" stroke-dasharray="3 4" stroke-opacity=".6" fill="none"/>
+              <g class="iss"><circle cx="88" cy="94" r="4" fill="#ffd36b"/><path d="M78 94h20" stroke="#ffd36b" stroke-width="1.4"/><text x="98" y="88" class="st">ISS · 417 km</text></g>
+              <!-- Starlink train -->
+              <g fill="#7fe3ff"><circle cx="200" cy="420" r="1.4"/><circle cx="208" cy="414" r="1.4"/><circle cx="216" cy="408" r="1.4"/><circle cx="224" cy="402" r="1.4"/><circle cx="232" cy="396" r="1.4"/></g>
+              <text x="186" y="438" class="sl">Starlink</text>
+              <!-- plane -->
+              <g transform="translate(60 450) rotate(-60)"><path d="M0 -9 1.6 -3 8 1 8 2.6 1.6 .8 1.2 5.5 3.4 7.4 3.4 8.6 0 7.6 -3.4 8.6 -3.4 7.4 -1.2 5.5 -1.6 .8 -8 2.6 -8 1 -1.6 -3Z" fill="#9dffb0"/></g>
+              <text x="74" y="455" class="ap">IBE3421 · 10,9 km</text>
+              <!-- horizon -->
+              <path d="M0 500 L300 488" stroke="#ffd68c" stroke-opacity=".6"/>
+              <text x="146" y="516" class="card">SO</text>
+              <circle cx="150" cy="280" r="9" fill="none" stroke="#fff" stroke-opacity=".45"/>
+            </svg>
+            <div class="mini-sheet">
+              <span class="k">Estación espacial</span>
+              <strong>Estación Espacial Internacional</strong>
+              <span class="m">417 km de altitud · 27 580 km/h · visible</span>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </section>
+
+    <section class="features" aria-labelledby="f-title">
+      <h2 id="f-title" class="section-title">Qué puedes identificar</h2>
+      <ul class="grid">
+        <li><span class="ico i-star" aria-hidden="true"></span><h3>Estrellas y constelaciones</h3><p>Más de 5 000 estrellas visibles a simple vista y las 88 constelaciones, con sus nombres en español.</p></li>
+        <li><span class="ico i-planet" aria-hidden="true"></span><h3>Sol, Luna y planetas</h3><p>Posiciones calculadas al segundo, fase lunar, distancias y horas de salida y puesta.</p></li>
+        <li><span class="ico i-iss" aria-hidden="true"></span><h3>ISS y estaciones</h3><p>La Estación Espacial Internacional y Tiangong, con su trayectoria y los próximos pasos visibles.</p></li>
+        <li><span class="ico i-sat" aria-hidden="true"></span><h3>Starlink y satélites</h3><p>Miles de satélites en tiempo real, y si están iluminados por el Sol o en la sombra de la Tierra.</p></li>
+        <li><span class="ico i-plane" aria-hidden="true"></span><h3>Aviones en vuelo</h3><p>Vuelo, modelo, altitud y velocidad de los aviones que ves, a partir de la red abierta ADS-B.</p></li>
+        <li><span class="ico i-gal" aria-hidden="true"></span><h3>Galaxias y nebulosas</h3><p>Los 110 objetos Messier: Andrómeda, las Pléyades, la nebulosa de Orión y muchos más.</p></li>
+      </ul>
+    </section>
+
+    <section class="how" aria-labelledby="h-title">
+      <h2 id="h-title" class="section-title">Cómo funciona</h2>
+      <ol class="steps">
+        <li><span class="n">1</span><h3>Abre la app</h3><p>Pulsa «Explorar el cielo» en tu móvil. Se abre al instante en el navegador.</p></li>
+        <li><span class="n">2</span><h3>Concede los permisos</h3><p>Cámara, ubicación y sensores de movimiento. Todo se procesa en tu dispositivo.</p></li>
+        <li><span class="n">3</span><h3>Apunta y toca</h3><p>Mueve el móvil por el cielo y toca cualquier objeto para ver su ficha.</p></li>
+      </ol>
+      <p class="how-note">¿Desde el ordenador? También puedes explorar el cielo arrastrando con el ratón, sin cámara.</p>
+    </section>
+
+    <section class="promise" aria-labelledby="p-title">
+      <h2 id="p-title" class="section-title">Hecho para mirar arriba, no para mirarte a ti</h2>
+      <div class="promise-grid">
+        <div><strong>Gratis</strong><span>Sin pagos, sin versiones premium.</span></div>
+        <div><strong>Sin publicidad</strong><span>Ni anuncios ni rastreadores.</span></div>
+        <div><strong>Sin registro</strong><span>Ni cuentas, ni correo, ni cookies.</span></div>
+        <div><strong>Datos abiertos</strong><span>Catálogos científicos y APIs públicas.</span></div>
+      </div>
+    </section>
+
+    <section class="faq" aria-labelledby="q-title">
+      <h2 id="q-title" class="section-title">Preguntas frecuentes</h2>
+      <details><summary>¿En qué dispositivos funciona?</summary><p>En móviles y tabletas con cámara trasera, brújula y giroscopio: Safari en iPhone y iPad (iOS 13 o posterior) y Chrome, Edge, Firefox o Samsung Internet en Android. En ordenadores funciona en modo manual: arrastras para recorrer el cielo.</p></details>
+      <details><summary>¿Qué precisión tiene?</summary><p>Las posiciones de estrellas, planetas y satélites se calculan con modelos astronómicos de precisión (astronomy-engine y SGP4) y la declinación magnética de tu zona se corrige automáticamente. El límite suele estar en la brújula del móvil: si notas un desfase, toca la Luna, un planeta o una estrella brillante y pulsa «Calibrar».</p></details>
+      <details><summary>¿Envía mi ubicación a algún sitio?</summary><p>La cámara y los sensores nunca salen de tu dispositivo. Para mostrarte los aviones cercanos, la app pide al servidor los vuelos alrededor de tu posición redondeada a unos 10 km. No se guarda ni se asocia a ninguna persona. Más detalles en la <a href="/privacidad/">política de privacidad</a>.</p></details>
+      <details><summary>¿Por qué no veo un satélite que aparece en la pantalla?</summary><p>Los satélites solo se ven cuando reflejan la luz del Sol y tu cielo está oscuro, normalmente poco después del anochecer o antes del amanecer. AboveUs te indica si cada satélite está iluminado o en la sombra de la Tierra y cuándo serán sus próximos pasos.</p></details>
+      <details><summary>¿De dónde salen los datos?</summary><p>Estrellas del catálogo Hipparcos y del Yale Bright Star Catalogue, figuras de constelaciones de la IAU, efemérides de astronomy-engine, órbitas de CelesTrak, aviones de la red colaborativa adsb.lol y descripciones de Wikipedia. Lista completa en <a href="/fuentes/">fuentes y licencias</a>.</p></details>
+    </section>
+
+    <section class="final">
+      <h2>Esta noche, mira arriba.</h2>
+      <a class="btn primary" href="/app/">Explorar el cielo</a>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>AboveUs · proyecto personal y gratuito</span>
+    <nav><a href="/privacidad/">Privacidad</a><a href="/aviso-legal/">Aviso legal</a><a href="/fuentes/">Fuentes y licencias</a></nav>
+  </footer>
+  <script type="module" src="/src/site/landing.js"></script>
+</body>
+</html>

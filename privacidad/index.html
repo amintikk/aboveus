@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Política de privacidad · AboveUs</title>
+  <meta name="description" content="Qué datos usa AboveUs y por qué: la cámara y los sensores no salen de tu dispositivo, sin cookies ni analítica.">
+  <link rel="canonical" href="https://aboveus.aminox.dev/privacidad/">
+  <meta name="theme-color" content="#03050d">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="/" aria-label="AboveUs, inicio">
+      <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true"><path d="M16 3.5c.5 4.6 2.2 6.9 6.6 7.5-4.4.6-6.1 2.9-6.6 7.5-.5-4.6-2.2-6.9-6.6-7.5 4.4-.6 6.1-2.9 6.6-7.5Z" fill="currentColor"/><path d="M4 27.5h24" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      AboveUs
+    </a>
+    <a class="nav-cta" href="/app/">Explorar el cielo</a>
+  </header>
+  <main class="doc">
+    <h1>Privacidad</h1>
+    <p class="updated">Última actualización: 19 de diciembre de 2026</p>
+    <p>AboveUs está diseñada para funcionar con los mínimos datos posibles. No hay registro, cuentas, publicidad, cookies ni herramientas de analítica o seguimiento.</p>
+    <h2>Responsable</h2>
+    <p>Amin Tahtah Toumi · <a href="mailto:amintahtahtoumi@gmail.com">amintahtahtoumi@gmail.com</a>. Más datos en el <a href="/aviso-legal/">aviso legal</a>.</p>
+    <h2>Qué usa la aplicación y dónde</h2>
+    <table>
+      <thead><tr><th>Dato</th><th>Para qué</th><th>¿Sale de tu dispositivo?</th></tr></thead>
+      <tbody>
+        <tr><td>Imagen de la cámara</td><td>Mostrarla de fondo en la realidad aumentada</td><td>No. No se graba ni se envía.</td></tr>
+        <tr><td>Sensores de orientación</td><td>Saber hacia dónde apuntas</td><td>No.</td></tr>
+        <tr><td>Ubicación precisa</td><td>Calcular las posiciones del cielo y de los satélites</td><td>No. Los cálculos se hacen en el navegador.</td></tr>
+        <tr><td>Ubicación redondeada (~10 km)</td><td>Pedir los aviones cercanos</td><td>Sí, a nuestro servidor, que la reenvía a adsb.lol (o adsb.fi si no responde) para obtener los vuelos de la zona.</td></tr>
+        <tr><td>Preferencias (capas, calibración, ubicación manual)</td><td>Recordar tus ajustes</td><td>No. Se guardan en el almacenamiento local de tu navegador y puedes borrarlas desde su configuración.</td></tr>
+      </tbody>
+    </table>
+    <h2>Servidor y terceros</h2>
+    <p>Como cualquier web, el servidor recibe la dirección IP y los datos técnicos de cada petición para poder responderla. Se conservan solo en los registros técnicos del proxy durante un tiempo limitado, para la seguridad y el funcionamiento del servicio, y no se usan para identificarte ni se ceden. La web está protegida por Cloudflare, que actúa como intermediario de red.</p>
+    <p>Las órbitas de los satélites se obtienen de CelesTrak y los aviones de adsb.lol a través de nuestro servidor, que guarda en caché las respuestas: esos servicios no reciben tu IP. Al abrir la ficha de un objeto, tu navegador consulta directamente la API de Wikipedia (Fundación Wikimedia) para mostrar su descripción y su imagen; Wikipedia recibe entonces tu IP y el nombre del objeto, según su <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy" rel="noopener">política de privacidad</a>. Los enlaces externos (Wikipedia, adsb.lol) se abren solo si los pulsas.</p>
+    <h2>Base legal y derechos</h2>
+    <p>El tratamiento técnico necesario para prestar el servicio que solicitas se basa en el interés legítimo de mantenerlo funcionando y seguro. Puedes ejercer los derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo al correo indicado, y reclamar ante la Agencia Española de Protección de Datos (aepd.es).</p>
+  </main>
+  <footer class="foot">
+    <span>AboveUs · proyecto personal y gratuito</span>
+    <nav><a href="/privacidad/">Privacidad</a><a href="/aviso-legal/">Aviso legal</a><a href="/fuentes/">Fuentes y licencias</a></nav>
+  </footer>
+  <script type="module" src="/src/site/doc.js"></script>
+</body>
+</html>
