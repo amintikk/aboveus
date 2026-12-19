@@ -2,33 +2,39 @@ import '@fontsource-variable/fraunces/opsz.css';
 import '@fontsource-variable/fraunces/opsz-italic.css';
 import './site.css';
 
-// Quiet starfield that drifts slowly around the celestial pole.
-const c = document.getElementById('stars');
-if (c) {
-  const g = c.getContext('2d');
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let W, H, dpr, stars;
-  const seed = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
-  const make = () => Array.from({ length: Math.round(W * H / 2600) }, () => ({
-    a: seed() * Math.PI * 2, r: Math.sqrt(seed()) * Math.hypot(W, H) * 0.75, m: seed() ** 3, tw: seed() * 6,
-  }));
-  const size = () => {
-    dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
-    c.width = W * dpr; c.height = H * dpr; stars = make();
-  };
-  size(); addEventListener('resize', size);
-  const draw = t => {
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    const rot = reduce ? 0 : t * 0.0000045, cx = W * 0.82, cy = -H * 0.1;
-    for (const s of stars) {
-      const a = s.a + rot, x = cx + Math.cos(a) * s.r, y = cy + Math.sin(a) * s.r;
-      if (x < -2 || x > W + 2 || y < -2 || y > H + 2) continue;
-      const tw = reduce ? 1 : 0.75 + 0.25 * Math.sin(t * 0.0012 + s.tw);
-      g.globalAlpha = (0.25 + s.m * 0.75) * tw;
-      g.fillStyle = s.m > 0.6 ? '#fff4dc' : '#dfe6ff';
-      g.beginPath(); g.arc(x, y, 0.4 + s.m * 1.3, 0, 6.283); g.fill();
-    }
-    if (!reduce) requestAnimationFrame(draw);
-  };
-  requestAnimationFrame(draw);
+// Coordenadas ilustrativas en el espacio del SVG, independientes del mapa de la app.
+const patterns = [
+  ['Orión', 'M160 121 227 91 308 134 268 231 345 350 150 377 213 211Z M213 211 240 221 268 231 M160 121 120 65 139 18 M120 65 99 24 M308 134 374 148 401 115 M393 65 401 115 396 170 376 207',
+    [[160,121,'Betelgeuse',-14,-19],[345,350,'Rigel',16,6],[308,134,'Bellatrix',12,-16],[150,377,'Saiph',-16,6]]],
+  ['Osa Mayor','M56 126 130 106 192 147 241 212 407 180 385 293 264 305 241 212',
+    [[56,126,'Alkaid',12,-18],[130,106,'Mizar',12,-17],[407,180,'Dubhe',12,-15],[385,293,'Merak',14,8]]],
+  ['Casiopea','M57 128 127 290 248 163 339 236 432 85',
+    [[57,128,'Segin',12,-18],[127,290,'Ruchbah',12,25],[339,236,'Schedar',13,22],[432,85,'Caph',-10,-18]]]
+];
+
+const sky = document.querySelector('#sky');
+let current = 0;
+function draw() {
+  const [name, path, labels] = patterns[current];
+  document.querySelector('#name').textContent = name;
+  const points = new Set(path.match(/\d+ \d+/g));
+  sky.innerHTML = '<path d="'+path+'" fill="none" stroke="#ffe2ad" stroke-width="1.3"/>';
+  for (const point of points) {
+    const [x,y] = point.split(' ').map(Number);
+    const label = labels.find(([a,b]) => a === x && b === y);
+    const r = label ? 4.7 : 3;
+    sky.innerHTML += `<g transform="translate(${x} ${y})"><circle class="light" r="${r*2}"/><circle fill="#fffbed" r="${r}"/></g>`;
+  }
+  for (const [x,y,text,dx,dy] of labels) {
+    sky.innerHTML += `<text x="${x+dx}" y="${y+dy}" text-anchor="${dx<0?'end':'start'}">${text}</text>`;
+  }
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && sky.animate)
+    sky.animate([{opacity:0},{opacity:1}], {duration:450});
 }
+document.querySelectorAll('.selector button').forEach((button,i) => {
+  button.addEventListener('click', () => {
+    current = (current + (i ? 1 : -1) + patterns.length) % patterns.length;
+    draw();
+  });
+});
+draw();

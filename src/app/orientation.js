@@ -106,7 +106,7 @@ export class DeviceOrientation {
   update(dt = 16) {
     if (!this.target) return null;
     const ang = quat.angle(this.q, this.target);
-    const k = Math.min(1, Math.max(0.12, ang / (12 * D2R))) * Math.min(2, dt / 16);
+    const k = Math.min(1, Math.max(0.3, ang / (6 * D2R))) * Math.min(2, dt / 16);
     this.q = quat.slerp(this.q, this.target, Math.min(1, k));
     return this.q;
   }

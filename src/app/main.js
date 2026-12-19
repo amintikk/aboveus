@@ -5,6 +5,7 @@ import { loadCatalog, eqjToEnu, solarSystem, sunAltitude, refract, azAltFromEnu,
 import { DeviceOrientation, quat, screenAngle } from './orientation.js';
 import { AircraftFeed } from './aircraft.js';
 import { renderInfo, cardinal, fmt } from './info.js';
+import { AutoCal } from './autocal.js';
 
 const D2R = Math.PI / 180;
 const $ = s => document.querySelector(s);
@@ -14,7 +15,7 @@ const video = $('#cam');
 // ---------- persistent settings ----------
 const DEFAULTS = {
   layers: { stars: true, const: true, labels: true, planets: true, dso: true, stations: true, visual: true, starlink: true, gnss: false, aircraft: true, grid: false },
-  calib: 0, fovCam: 66, night: false, manualLoc: null,
+  calib: 0, fovCam: 66, night: false, manualLoc: null, autoCal: true,
 };
 const store = (() => {
   try { const s = JSON.parse(localStorage.getItem('aboveus') || '{}'); return { ...DEFAULTS, ...s, layers: { ...DEFAULTS.layers, ...(s.layers || {}) } }; }
@@ -129,19 +130,12 @@ function computeView(dt) {
   const W = S.W, H = S.H;
   S.cx = W / 2; S.cy = H / 2;
   if (S.mode === 'ar' && orient.target) {
-    const q = orient.update(dt);
-    const R = quat.matrix(q); // device -> world
-    const t = screenAngle(), c = Math.cos(t), s = Math.sin(t);
-    // V = Rz(t) * R^T
-    const RT = [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]];
-    S.V = [
-      c * RT[0] - s * RT[3], c * RT[1] - s * RT[4], c * RT[2] - s * RT[5],
-      s * RT[0] + c * RT[3], s * RT[1] + c * RT[4], s * RT[2] + c * RT[5],
-      RT[6], RT[7], RT[8],
-    ];
+    S.V = viewFromQuat(orient.update(dt));
+    S.Vraw = viewFromQuat(orient.target);
     let f;
     if (S.camera && video.videoWidth) {
       const vw = video.videoWidth, vh = video.videoHeight, scale = Math.max(W / vw, H / vh);
+      S.scale0 = scale;
       f = (Math.max(vw, vh) / 2) / Math.tan(store.fovCam * D2R / 2) * scale;
     } else {
       f = (Math.max(W, H) / 2) / Math.tan(store.fovCam * D2R / 2);
@@ -158,6 +152,25 @@ function computeView(dt) {
     S.f = (H / 2) / Math.tan(S.fov * D2R / 2);
     video.style.transform = '';
   }
+}
+
+// Device quaternion -> view matrix V = Rz(screen angle) * R^T (world ENU -> screen camera frame).
+function viewFromQuat(q) {
+  const R = quat.matrix(q);
+  const t = screenAngle(), c = Math.cos(t), s = Math.sin(t);
+  const RT = [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]];
+  return [
+    c * RT[0] - s * RT[3], c * RT[1] - s * RT[4], c * RT[2] - s * RT[5],
+    s * RT[0] + c * RT[3], s * RT[1] + c * RT[4], s * RT[2] + c * RT[5],
+    RT[6], RT[7], RT[8],
+  ];
+}
+function projectWith(v, V, f) {
+  const x = V[0] * v[0] + V[1] * v[1] + V[2] * v[2];
+  const y = V[3] * v[0] + V[4] * v[1] + V[5] * v[2];
+  const z = V[6] * v[0] + V[7] * v[1] + V[8] * v[2];
+  if (z > -0.02) return null;
+  return [S.cx + f * x / -z, S.cy - f * y / -z];
 }
 
 const tmp = [0, 0, 0];
@@ -552,10 +565,103 @@ function targetName(t) {
 }
 
 function drawReticle() {
-  if (S.mode !== 'ar') return;
-  const g = ctx2d;
-  g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 1.2;
+  const g = ctx2d, a = S.aim;
+  g.strokeStyle = a ? 'rgba(255,211,138,.85)' : 'rgba(255,255,255,.45)'; g.lineWidth = 1.2;
   g.beginPath(); g.arc(S.cx, S.cy, 9, 0, Math.PI * 2); g.stroke();
+  if (!a) return;
+  // highlight the aimed object: soft halo, ring and a thin leader to the reticle
+  const r = Math.max(16, a.r + 9), pulse = 1 + Math.sin(performance.now() / 260) * 0.06;
+  const halo = g.createRadialGradient(a.x, a.y, r * 0.4, a.x, a.y, r * 2.2);
+  halo.addColorStop(0, 'rgba(255,211,138,.28)'); halo.addColorStop(1, 'rgba(255,211,138,0)');
+  g.fillStyle = halo; g.beginPath(); g.arc(a.x, a.y, r * 2.2, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#ffd38a'; g.lineWidth = 2;
+  g.beginPath(); g.arc(a.x, a.y, r * pulse, 0, Math.PI * 2); g.stroke();
+  const d = Math.hypot(a.x - S.cx, a.y - S.cy);
+  if (d > r + 12) {
+    const ux = (a.x - S.cx) / d, uy = (a.y - S.cy) / d;
+    g.strokeStyle = 'rgba(255,211,138,.5)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(S.cx + ux * 11, S.cy + uy * 11); g.lineTo(a.x - ux * r, a.y - uy * r); g.stroke();
+  }
+}
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+// ---------- aiming: the object closest to the reticle ----------
+function objKey(o) {
+  if (!o) return '';
+  return o.kind + ':' + (o.kind === 'star' ? o.i : o.kind === 'const' ? o.c.id : o.kind === 'dso' ? o.d.id : o.kind === 'body' ? o.id : o.kind === 'sat' ? o.idx : o.kind === 'plane' ? o.a.hex : '');
+}
+function aimName(o) {
+  if (o.kind === 'star') { const s = S.sky.stars[o.i], n = S.sky.names[String(s[4])] || {}; const c = S.sky.constById.get(n.c); return n.es || n.n || (n.b && c ? `${n.b} ${c.gen}` : `HIP ${s[4]}`); }
+  return targetName(o);
+}
+function aimFacts(o) {
+  if (o.kind === 'body') { const b = S.bodies.find(x => x.id === o.id); return [b.kind === 'planet' ? 'Planeta' : b.kind === 'moon' ? 'Luna' : 'Estrella', b.mag != null ? `mag ${fmt.num(b.mag, 1)}` : 'No la mires directamente']; }
+  if (o.kind === 'star') { const s = S.sky.stars[o.i], n = S.sky.names[String(s[4])] || {}; const c = S.sky.constById.get(n.c); return ['Estrella', `mag ${fmt.num(s[2], 1)}${c ? ' · ' + c.es : ''}`]; }
+  if (o.kind === 'const') return ['Constelación', o.c.la];
+  if (o.kind === 'dso') return ['Cielo profundo', `${o.d.t || ''}${o.d.m != null ? ' · mag ' + fmt.num(o.d.m, 1) : ''}`];
+  if (o.kind === 'sat') {
+    const m = S.satMeta[o.idx], l = satLive(o.idx);
+    const k = { stations: 'Estación espacial', visual: 'Satélite', starlink: 'Starlink', gnss: 'Navegación' }[m.group] || 'Satélite';
+    return [k, l ? `${fmt.num(l.height)} km · ${l.lit ? 'iluminado' : 'en sombra'}` : ''];
+  }
+  if (o.kind === 'plane') { const a = o.a; return ['Avión', [a.type, a.altFt != null ? `${fmt.num(a.altFt * 0.3048 / 1000, 1)} km` : null, a.gs ? `${fmt.num(a.gs * 1.852)} km/h` : null].filter(Boolean).join(' · ')]; }
+  return ['', ''];
+}
+const aimEl = $('#aim');
+function updateAim(now) {
+  const R = clamp(Math.min(S.W, S.H) * 0.09, 34, 70);
+  let best = null, bestScore = Infinity, cur = null;
+  for (const p of S.picks) {
+    const d = Math.hypot(p.x - S.cx, p.y - S.cy);
+    if (d > R + Math.min(p.r, 20)) continue;
+    const score = d - p.prio * 6;
+    if (score < bestScore) { bestScore = score; best = p; }
+    if (S.aimKey && objKey(p.obj) === S.aimKey) cur = { p, score };
+  }
+  // hysteresis: keep the current target unless another one is clearly better
+  if (cur && best && best !== cur.p && cur.score - bestScore < 10) best = cur.p;
+  S.aim = best;
+  const key = best ? objKey(best.obj) : '';
+  const hide = !best || !!S.selected || document.querySelector('.panel.open');
+  if (key !== S.aimKey) {
+    S.aimKey = key;
+    if (best && best.prio >= 2.5 && S.mode === 'ar' && navigator.vibrate) { try { navigator.vibrate(8); } catch { /* */ } }
+    S.aimT = 0;
+  }
+  if (best && now - (S.aimT || 0) > 500) {
+    S.aimT = now;
+    const [k, m] = aimFacts(best.obj);
+    aimEl.querySelector('.aim-k').textContent = k;
+    aimEl.querySelector('.aim-n').textContent = aimName(best.obj);
+    aimEl.querySelector('.aim-m').textContent = m;
+  }
+  aimEl.classList.toggle('show', !hide);
+}
+aimEl.addEventListener('click', () => { if (S.aim) select(S.aim.obj); });
+
+// ---------- automatic calibration ----------
+const autocal = new AutoCal(video);
+let lastCalToast = 0;
+function runAutoCal(now) {
+  if (S.mode !== 'ar' || !S.camera || !store.autoCal || !S.Vraw || !video.videoWidth || S.zoom !== 1) return;
+  const vw = video.videoWidth, vh = video.videoHeight;
+  const fRaw = (Math.max(vw, vh) / 2) / Math.tan(store.fovCam * D2R / 2) * S.scale0;
+  autocal.step({
+    now, V: S.Vraw, f: fRaw, cx: S.cx, cy: S.cy, W: S.W, H: S.H, scale: S.scale0, bodies: S.bodies,
+    project: projectWith,
+    fovFromF: f => 2 * Math.atan((Math.max(vw, vh) / 2) / (f / S.scale0)) / D2R,
+    onFov: (deg, first) => {
+      const before = store.fovCam;
+      store.fovCam = Math.round((first ? deg : before + (deg - before) * 0.3) * 2) / 2;
+      save(); syncSettings();
+      if (first && Math.abs(store.fovCam - before) >= 1) toast(`Campo de visión ajustado automáticamente: ${store.fovCam}°`);
+    },
+    onHeading: (d, name) => {
+      store.calib = clamp(((store.calib + d + 540) % 360) - 180, -180, 180);
+      orient.userOffset = store.calib; save(); syncSettings();
+      if (now - lastCalToast > 30000) { lastCalToast = now; toast(`Brújula ajustada con ${name === 'Sol' ? 'el Sol' : 'la Luna'}`); }
+    },
+  });
 }
 
 let last = performance.now();
@@ -583,7 +689,9 @@ function frame(t) {
   if (store.layers.stars) drawStars();
   drawGround();
   drawTarget();
+  updateAim(t);
   drawReticle();
+  runAutoCal(t);
   if (t - (S.statusT || 0) > 250) { S.statusT = t; updateStatus(); }
 }
 
@@ -746,6 +854,7 @@ planes.enabled = store.layers.aircraft;
 function syncSettings() {
   $('#calib').value = store.calib; $('#calibVal').textContent = `${store.calib > 0 ? '+' : ''}${Number(store.calib).toFixed(1)}°`;
   $('#fov').value = store.fovCam; $('#fovVal').textContent = `${store.fovCam}°`;
+  $('#autoCal').checked = store.autoCal;
   $('#night').checked = store.night; document.body.classList.toggle('night', store.night);
   $('#lat').value = store.manualLoc ? store.manualLoc.lat : '';
   $('#lon').value = store.manualLoc ? store.manualLoc.lon : '';
@@ -753,8 +862,9 @@ function syncSettings() {
 }
 $('#calib').addEventListener('input', e => { store.calib = Number(e.target.value); orient.userOffset = store.calib; save(); syncSettings(); });
 $('#fov').addEventListener('input', e => { store.fovCam = Number(e.target.value); save(); syncSettings(); });
+$('#autoCal').addEventListener('change', e => { store.autoCal = e.target.checked; autocal.reset(); save(); syncSettings(); });
 $('#night').addEventListener('change', e => { store.night = e.target.checked; save(); syncSettings(); });
-$('#resetCalib').addEventListener('click', () => { store.calib = 0; store.fovCam = DEFAULTS.fovCam; orient.userOffset = 0; save(); syncSettings(); });
+$('#resetCalib').addEventListener('click', () => { autocal.reset(); store.calib = 0; store.fovCam = DEFAULTS.fovCam; orient.userOffset = 0; save(); syncSettings(); });
 $('#locForm').addEventListener('submit', e => {
   e.preventDefault();
   const lat = parseFloat($('#lat').value.replace(',', '.')), lon = parseFloat($('#lon').value.replace(',', '.'));

@@ -34,6 +34,10 @@
 
   <div id="compassWarn" class="pill warn" hidden>Brújula poco precisa: mueve el móvil dibujando un 8</div>
 
+  <button id="aim" class="aim" aria-live="polite" aria-label="Ver la ficha del objeto apuntado">
+    <span class="aim-k"></span><span class="aim-n"></span><span class="aim-m"></span><span class="aim-go" aria-hidden="true">›</span>
+  </button>
+
   <footer class="bar bottom">
     <button id="modeBtn" class="chip">Modo AR</button>
   </footer>
@@ -86,6 +90,10 @@
 
   <aside id="panel-settings" class="panel" aria-hidden="true" aria-label="Ajustes">
     <div class="panel-head"><h2>Ajustes</h2><button class="icon close" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="setting">
+      <label class="row"><input id="autoCal" type="checkbox"><span class="sw"></span>Calibración automática</label>
+      <p class="hint">Con la cámara activa, AboveUs ajusta solo el campo de visión comparando el movimiento de la imagen con el de los sensores, y corrige la brújula cuando ve la Luna o el Sol.</p>
+    </div>
     <div class="setting">
       <label for="calib">Corrección de brújula <output id="calibVal"></output></label>
       <input id="calib" type="range" min="-45" max="45" step="0.5">

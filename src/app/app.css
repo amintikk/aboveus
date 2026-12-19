@@ -133,3 +133,16 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
   .sheet.open { transform: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }
+
+/* aim card: what the reticle is pointing at */
+.aim { position: fixed; z-index: 12; left: 50%; bottom: calc(74px + var(--sb)); transform: translate(-50%, 10px); opacity: 0; pointer-events: none;
+  display: grid; grid-template-columns: 1fr auto; grid-template-areas: "k go" "n go" "m go"; column-gap: 14px; text-align: left;
+  min-width: 220px; max-width: min(92vw, 380px); padding: 10px 14px 11px 16px; border-radius: 16px; cursor: pointer;
+  background: rgba(10,14,28,.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255,211,138,.35); box-shadow: 0 10px 30px -10px rgba(0,0,0,.6); transition: opacity .18s, transform .18s; }
+.aim.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.aim-k { grid-area: k; color: var(--accent); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; font-weight: 650; }
+.aim-n { grid-area: n; font-family: var(--serif); font-size: 19px; font-weight: 540; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aim-m { grid-area: m; color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aim-m:empty { display: none; }
+.aim-go { grid-area: go; align-self: center; font-size: 26px; color: var(--accent); line-height: 1; }
