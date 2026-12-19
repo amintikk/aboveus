@@ -23,67 +23,74 @@
   <a class="skip" href="#contenido">Saltar al contenido</a>
   <header class="nav">
     <a class="brand" href="/" aria-label="AboveUs, inicio">
-      <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" fill="currentColor"><path d="M14 2Q15 15 27 16Q15 17 14 30Q13 17 1 16Q13 15 14 2M26 0Q26 6 32 6Q26 7 26 13Q25 7 20 6Q25 6 26 0"/></svg>AboveUs
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true" fill="currentColor"><path d="M14 2Q15 15 27 16Q15 17 14 30Q13 17 1 16Q13 15 14 2M26 0Q26 6 32 6Q26 7 26 13Q25 7 20 6Q25 6 26 0"/></svg>AboveUs
     </a>
-    <nav aria-label="Secciones"><a href="#guia">Cómo funciona</a><a href="#catalogo">Qué puedes ver</a><a href="#preguntas">Preguntas frecuentes</a></nav>
-    <a class="nav-cta" href="/app/">Explorar el cielo <span aria-hidden="true">↗</span></a>
+    <nav aria-label="Secciones"><a href="#guia">Cómo funciona</a><a href="#catalogo">Qué reconoce</a><a href="#preguntas">Preguntas</a></nav>
+    <a class="nav-cta" href="/app/">Abrir la app</a>
   </header>
   <main id="contenido">
-    <section class="hero" aria-label="Presentación">
+    <section class="hero" aria-labelledby="titulo">
       <img class="landscape" src="/img/cumbre.webp" alt="" width="1672" height="941" fetchpriority="high">
       <div class="wrap stage">
         <div class="copy">
-          <p class="kicker">Astronomía en realidad aumentada</p>
-          <h1>¿Qué hay<br><em>sobre ti?</em></h1>
-          <p class="lead">Apunta tu móvil al cielo e identifica estrellas, planetas, satélites y aviones en tiempo real.</p>
-          <a class="btn primary" href="/app/"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="10"/><path d="m16 8-2.5 5.5L8 16l2.5-5.5Z"/><path d="M11 11l2 2"/></svg>Explorar el cielo</a>
-          <p class="note">Gratis · Sin registro · Sin instalar nada</p>
+          <h1 id="titulo">Apunta al cielo y sabrás qué estás mirando.</h1>
+          <p class="lead">AboveUs pone nombre a las estrellas, los planetas, la Estación Espacial, los satélites Starlink y los aviones que te sobrevuelan, encima de la imagen de la cámara. Funciona en el navegador del móvil, sin instalar nada.</p>
+          <a class="btn primary" href="/app/">Explorar el cielo<i data-icon="arrow-right"></i></a>
+          <p class="note">Es gratis y no pide registro.</p>
         </div>
         <div class="chart" aria-hidden="true"><svg viewBox="0 0 500 430" id="sky"></svg></div>
         <div class="bar">
-          <a href="#guia" class="more"><span aria-hidden="true">↓</span> Descubre cómo funciona</a>
-          <div class="selector" role="group" aria-label="Constelaciones ilustradas">
-            <button type="button" aria-label="Constelación anterior">←</button>
-            <div aria-live="polite"><small>Constelación</small><strong id="name">Orión</strong></div>
-            <button type="button" aria-label="Constelación siguiente">→</button>
+          <div class="selector" role="group" aria-label="Constelaciones de ejemplo">
+            <button type="button" aria-label="Constelación anterior"><i data-icon="chevron-left"></i></button>
+            <div aria-live="polite"><strong id="name">Orión</strong><small id="abbr">Ori</small></div>
+            <button type="button" aria-label="Constelación siguiente"><i data-icon="chevron-right"></i></button>
           </div>
         </div>
       </div>
     </section>
-    <section class="wrap guide" id="guia">
+
+    <section class="wrap guide" id="guia" aria-labelledby="g-t">
       <div>
-        <p class="kicker">Cómo funciona</p>
-        <h2>De un punto de luz<br>a <em>una historia.</em></h2>
-        <ol>
-          <li><h3>Apunta al cielo</h3><p>Abre AboveUs y permite el acceso a la cámara, la ubicación y los sensores. Los nombres aparecen sobre lo que estás viendo.</p></li>
-          <li><h3>Sigue la flecha</h3><p>Busca Rigel, por ejemplo. Una flecha te guía hasta el pie de Orión, donde brilla esta supergigante azul.</p></li>
-          <li><h3>Toca para saber más</h3><p>Abre la ficha de una estrella para ver su distancia, su brillo y a qué hora se oculta. Activa el modo nocturno rojo para cuidar tu visión en la oscuridad.</p></li>
-        </ol>
+        <h2 id="g-t">Cómo funciona</h2>
+        <ul class="steps">
+          <li><i data-icon="camera"></i><div><h3>Da permiso a la cámara y a los sensores</h3><p>AboveUs usa la cámara, la ubicación y la brújula para saber hacia dónde apuntas. La imagen no sale de tu móvil.</p></div></li>
+          <li><i data-icon="crosshair"></i><div><h3>Mueve el móvil por el cielo</h3><p>Lo que queda en el centro de la mirilla se resalta con su nombre. Si buscas algo concreto, el buscador te indica hacia dónde girar.</p></div></li>
+          <li><i data-icon="info"></i><div><h3>Toca para ver la ficha</h3><p>Distancia, brillo, hora de salida y de puesta; o el número de vuelo, el modelo y la altitud si es un avión.</p></div></li>
+        </ul>
+        <p class="aside">El campo de visión de la cámara se ajusta solo mientras mueves el móvil, y si la Luna está a la vista, la brújula también se corrige sola.</p>
       </div>
-      <figure><img loading="lazy" src="/img/mapa.webp" width="390" height="844" alt="Captura de AboveUs con la estrella Rigel seleccionada y su ficha en modo manual"></figure>
+      <figure><img loading="lazy" src="/img/mapa.webp" width="390" height="844" alt="Captura de AboveUs con la estrella Rigel seleccionada y su ficha abierta"></figure>
     </section>
-    <section class="wrap catalog" id="catalogo">
-      <p class="kicker">Qué puedes ver</p>
-      <h2>Un cielo, <em>mucho por descubrir.</em></h2>
-      <div class="grid">
-        <article><svg viewBox="0 0 64 64" aria-hidden="true"><path d="m8 42 13-27 21 21 14-14M21 15l4 36 17-15"/><circle cx="8" cy="42" r="3"/><circle cx="21" cy="15" r="4"/><circle cx="42" cy="36" r="3"/><circle cx="56" cy="22" r="3"/><circle cx="25" cy="51" r="2"/></svg><h3>Estrellas y galaxias</h3><p>Más de 5.000 estrellas, las 88 constelaciones en español y los 110 objetos Messier, desde las Pléyades hasta la galaxia de Andrómeda.</p></article>
-        <article><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="19"/><ellipse cx="32" cy="32" rx="33" ry="7" transform="rotate(-30 32 32)"/><circle cx="51" cy="9" r="2"/></svg><h3>Sistema solar</h3><p>Consulta la fase de la Luna, averigua cuándo se pone el Sol y distingue los planetas de las estrellas que los rodean.</p></article>
-        <article><svg viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(-40 32 32)"><path d="M25 21h14v22H25zM3 25h18v14H3zm40 0h18v14H43zM3 32h18m22 0h18M12 25v14m40-14v14M21 32h4m14 0h4M32 43v6m-9 0q9 13 18 0Z"/></g></svg><h3>Satélites y estaciones</h3><p>Sigue Starlink, GPS y Galileo. Consulta la trayectoria de la ISS y Tiangong y cuándo volverán a verse desde tu ubicación.</p></article>
-        <article><svg viewBox="0 0 64 64" aria-hidden="true"><path transform="rotate(35 32 32)" d="M28 24V12q4-15 8 0v12l22 13v5l-22-6-1 13 7 6v3l-10-2-10 2v-3l7-6-1-13-22 6v-5Z"/></svg><h3>Aviones en directo</h3><p>Identifica el vuelo que pasa sobre ti y consulta el modelo del avión, su altitud y su velocidad.</p></article>
-      </div>
+
+    <section class="wrap catalog" id="catalogo" aria-labelledby="c-t">
+      <h2 id="c-t">Qué reconoce</h2>
+      <ul class="kinds">
+        <li><i data-icon="star"></i><h3>Estrellas y constelaciones</h3><p><span class="num">5.044</span> estrellas visibles a simple vista y las <span class="num">88</span> constelaciones, con su nombre en español.</p></li>
+        <li><i data-icon="moon"></i><h3>Sol, Luna y planetas</h3><p>Posición calculada al segundo, fase de la Luna, distancia y horas de salida y de puesta.</p></li>
+        <li><i data-icon="orbit"></i><h3>ISS y Tiangong</h3><p>Su trayectoria sobre tu cielo y los próximos pasos que podrás ver desde donde estás.</p></li>
+        <li><i data-icon="satellite"></i><h3>Starlink, GPS y Galileo</h3><p>Miles de satélites en tiempo real, indicando si les da el Sol o están en la sombra de la Tierra.</p></li>
+        <li><i data-icon="plane"></i><h3>Aviones</h3><p>Vuelo, modelo, altitud y velocidad, con datos ADS-B de la red abierta adsb.lol.</p></li>
+        <li><i data-icon="telescope"></i><h3>Galaxias y nebulosas</h3><p>Los <span class="num">110</span> objetos del catálogo Messier, de las Pléyades a la galaxia de Andrómeda.</p></li>
+      </ul>
     </section>
-    <section class="wrap faq" id="preguntas">
-      <h2>Preguntas<br> <em>frecuentes</em></h2>
+
+    <section class="wrap faq" id="preguntas" aria-labelledby="q-t">
+      <h2 id="q-t">Preguntas frecuentes</h2>
       <div>
-        <details><summary>¿Funciona en mi dispositivo?</summary><p>En iPhone y iPad usa Safari con iOS 13 o posterior. En Android puedes usar Chrome, Edge, Firefox o Samsung Internet. En el ordenador, elige «Explorar sin cámara» y arrastra el mapa.</p></details>
-        <details><summary>¿Tengo que pagar o crear una cuenta?</summary><p>AboveUs es gratis, sin anuncios, registro ni cookies. Se abre directamente en el navegador.</p></details>
-        <details><summary>¿Qué pasa con mi cámara y mi ubicación?</summary><p>La imagen de la cámara y los datos de los sensores se quedan en tu dispositivo. Para consultar aviones cercanos se envía la ubicación redondeada a unos 10 km. <a href="/privacidad/">Consulta la política de privacidad</a>.</p></details>
-        <details><summary>¿Cómo se calculan las posiciones?</summary><p>AboveUs usa Astronomy Engine para los astros, SGP4 con datos de CelesTrak para las órbitas y WMM2025 para corregir la declinación magnética. Si la brújula se desvía, puedes calibrarla tocando la Luna o una estrella. <a href="/fuentes/">Ver fuentes y licencias</a>.</p></details>
+        <details><summary>¿Funciona en mi móvil?<i data-icon="chevron-down"></i></summary><p>En iPhone y iPad, con Safari en iOS 13 o posterior. En Android, con Chrome, Edge, Firefox o Samsung Internet. En el ordenador se usa sin cámara: arrastras para recorrer el cielo.</p></details>
+        <details><summary>¿Hay que pagar o crear una cuenta?<i data-icon="chevron-down"></i></summary><p>No. No tiene anuncios, ni cuentas, ni cookies. Se abre directamente en el navegador.</p></details>
+        <details><summary>¿Qué se hace con mi cámara y mi ubicación?<i data-icon="chevron-down"></i></summary><p>La imagen y los sensores se procesan en tu dispositivo. Para consultar los aviones cercanos se envía la ubicación redondeada a unos 10 km. Más detalle en la <a href="/privacidad/">política de privacidad</a>.</p></details>
+        <details><summary>¿Qué precisión tiene?<i data-icon="chevron-down"></i></summary><p>Las posiciones se calculan con Astronomy Engine, las órbitas con SGP4 y datos de CelesTrak, y la declinación magnética con el modelo WMM2025. Lo que más afecta es la brújula del móvil; si notas un desfase, toca la Luna o una estrella brillante y pulsa «Calibrar». <a href="/fuentes/">Fuentes y licencias</a>.</p></details>
+        <details><summary>¿Por qué no veo un satélite que aparece en pantalla?<i data-icon="chevron-down"></i></summary><p>Un satélite solo se ve si le da el Sol y tu cielo ya está oscuro, normalmente al poco de anochecer o antes de amanecer. La ficha de cada uno indica si está iluminado y cuándo vuelve a pasar.</p></details>
       </div>
     </section>
-    <section class="end"><h2>La próxima vez que <em>mires arriba…</em></h2><a class="btn primary" href="/app/">Explorar el cielo <span aria-hidden="true">↗</span></a></section>
+
+    <section class="end" aria-labelledby="e-t">
+      <h2 id="e-t">Funciona mejor de noche, lejos de las farolas.</h2>
+      <a class="btn primary" href="/app/">Explorar el cielo<i data-icon="arrow-right"></i></a>
+    </section>
   </main>
-  <footer class="foot"><span>AboveUs · Proyecto personal y gratuito</span><nav><a href="/privacidad/">Privacidad</a><a href="/aviso-legal/">Aviso legal</a><a href="/fuentes/">Fuentes y licencias</a></nav></footer>
+  <footer class="foot"><span>AboveUs, un proyecto personal y gratuito</span><nav><a href="/privacidad/">Privacidad</a><a href="/aviso-legal/">Aviso legal</a><a href="/fuentes/">Fuentes y licencias</a></nav></footer>
   <script type="module" src="/src/site/landing.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import '@fontsource-variable/fraunces';
+import '@fontsource-variable/ibm-plex-sans';
 import './app.css';
 import geomagnetism from 'geomagnetism';
 import { loadCatalog, eqjToEnu, solarSystem, sunAltitude, refract, azAltFromEnu, enuFromAzAlt, bvColor } from './astro.js';
@@ -470,6 +470,8 @@ function drawSats(now) {
   }
 }
 
+// Lucide 'plane' icon (ISC), drawn as a map symbol.
+const PLANE = new Path2D('M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2');
 function drawPlanes(now) {
   const g = ctx2d;
   const ahead = [0, 0, 0];
@@ -484,11 +486,9 @@ function drawPlanes(now) {
     const emer = a.emergency && a.emergency !== 'none';
     g.save(); g.translate(P[0], P[1]); g.rotate(ang + Math.PI / 2);
     g.fillStyle = emer ? '#ff5a5a' : '#9dffb0';
-    g.beginPath();
-    // simple plane glyph pointing up
-    g.moveTo(0, -9); g.lineTo(1.6, -3); g.lineTo(8, 1); g.lineTo(8, 2.6); g.lineTo(1.6, 0.8); g.lineTo(1.2, 5.5); g.lineTo(3.4, 7.4); g.lineTo(3.4, 8.6);
-    g.lineTo(0, 7.6); g.lineTo(-3.4, 8.6); g.lineTo(-3.4, 7.4); g.lineTo(-1.2, 5.5); g.lineTo(-1.6, 0.8); g.lineTo(-8, 2.6); g.lineTo(-8, 1); g.lineTo(-1.6, -3); g.closePath();
-    g.fill();
+    g.rotate(-Math.PI / 4); g.scale(0.85, 0.85); g.translate(-12, -12);
+    g.lineWidth = 2.2; g.lineJoin = 'round'; g.lineCap = 'round';
+    g.strokeStyle = 'rgba(0,0,0,.55)'; g.stroke(PLANE); g.lineWidth = 1.6; g.strokeStyle = g.fillStyle; g.stroke(PLANE);
     g.restore();
     S.picks.push({ x: P[0], y: P[1], r: 16, prio: 6.5, obj: { kind: 'plane', a } });
     if (store.layers.labels) {
@@ -881,7 +881,8 @@ function searchIndex() {
   const sky = S.sky, list = [];
   for (const b of S.bodies) list.push({ name: b.es, kind: b.kind === 'planet' ? 'Planeta' : b.kind === 'moon' ? 'Satélite natural' : 'Estrella', obj: { kind: 'body', id: b.id }, rank: 0 });
   S.satMeta.forEach((m, idx) => {
-    if (m.group === 'stations' || m.group === 'visual') list.push({ name: m.norad === 25544 ? 'Estación Espacial Internacional (ISS)' : m.name, kind: m.group === 'stations' ? 'Estación espacial' : 'Satélite', obj: { kind: 'sat', idx }, rank: m.norad === 25544 ? 0 : 2 });
+    if (m.norad !== 25544 && /^ISS[ (]/.test(m.name)) return; // modules of the same station
+    if (m.group === 'stations' || m.group === 'visual') list.push({ name: m.norad === 25544 ? 'ISS, Estación Espacial Internacional' : m.name, kind: m.group === 'stations' ? 'Estación espacial' : 'Satélite', obj: { kind: 'sat', idx }, rank: m.norad === 25544 ? 0 : 2 });
   });
   sky.stars.forEach((s, i) => { const n = sky.names[String(s[4])]; if (n && (n.n || n.es)) list.push({ name: n.es || n.n, alt: n.n, kind: `Estrella · mag ${s[2].toFixed(1)}`, obj: { kind: 'star', i }, rank: 1 + s[2] / 10 }); });
   for (const c of sky.const) list.push({ name: c.es, alt: c.la, kind: 'Constelación', obj: { kind: 'const', c }, rank: 1.5 });

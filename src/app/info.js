@@ -1,4 +1,5 @@
 // Detail sheet content for every kind of object, plus Wikipedia summaries (es.wikipedia.org REST API).
+import externalLink from 'lucide-static/icons/external-link.svg?raw';
 import { riseSet, moonInfo, constellationAt, bvTemp, spectralClass, azAltFromEnu, sunAltitude } from './astro.js';
 
 const wikiCache = new Map();
@@ -82,7 +83,7 @@ export function renderInfo(root, obj, ctx) {
     add('Catálogos', [`HIP ${s[4]}`, n.hd].filter(Boolean).join(' · '));
     const circ = Math.abs(s[1]) > 90 - Math.abs(ctx.lat) && Math.sign(s[1]) === Math.sign(ctx.lat);
     if (circ) add('Visibilidad', 'Circumpolar: nunca se pone desde aquí');
-    if (n.es || n.n) wikiTitles = [`${n.es || n.n} (estrella)`, n.es || n.n, n.n];
+    if (n.es || n.n) wikiTitles = [n.es || n.n, `${n.es || n.n} (estrella)`, n.n];
   } else if (obj.kind === 'const') {
     const c = obj.c;
     kicker.textContent = 'Constelación';
@@ -150,15 +151,15 @@ export function renderInfo(root, obj, ctx) {
     add('Inclinación', fmt.deg(m.incl));
     add('Periodo orbital', `${fmt.num(m.period, 1)} min`);
     const passes = el('div', 'passes');
-    passes.append(el('h3', null, 'Próximos pasos (>10°)'), el('p', 'muted', 'Calculando…'));
+    passes.append(el('h3', null, 'Próximos pasos por encima de 10°'), el('p', 'muted', 'Calculando los próximos pasos'));
     extra.append(passes);
     ctx.onTrack(obj.idx, (list) => {
-      passes.replaceChildren(el('h3', null, 'Próximos pasos (>10°)'));
+      passes.replaceChildren(el('h3', null, 'Próximos pasos por encima de 10°'));
       if (!list.length) { passes.append(el('p', 'muted', 'Ninguno en las próximas 36 horas.')); return; }
       const ul = el('ul');
       for (const ps of list) {
         const dark = sunAltitude(new Date(ps.maxT), ctx.lat, ctx.lon) < -6;
-        ul.append(el('li', null, `${fmt.day(new Date(ps.start))} → ${fmt.time(new Date(ps.end))} · máx. ${fmt.num(ps.max)}°${ps.lit && dark ? ' · visible' : ''}`));
+        ul.append(el('li', null, `${fmt.day(new Date(ps.start))} a ${fmt.time(new Date(ps.end))}, máx. ${fmt.num(ps.max)}°${ps.lit && dark ? ', visible' : ''}`));
       }
       passes.append(ul);
     });
@@ -195,7 +196,7 @@ export function renderInfo(root, obj, ctx) {
   }
 
   if (wikiTitles.length) {
-    wiki.append(el('p', 'muted', 'Buscando en Wikipedia…'));
+    wiki.append(el('p', 'muted', 'Buscando en Wikipedia'));
     wikiSummary(wikiTitles).then(j => {
       if (!root.isConnected) return;
       wiki.replaceChildren();
@@ -205,7 +206,8 @@ export function renderInfo(root, obj, ctx) {
         wiki.append(img);
       }
       wiki.append(el('p', 'wiki-text', j.extract));
-      const a = el('a', 'wiki-link', 'Seguir leyendo en Wikipedia ↗');
+      const a = el('a', 'wiki-link', 'Seguir leyendo en Wikipedia');
+      a.insertAdjacentHTML('beforeend', externalLink.replace(/<!--.*?-->/s, '').replace('<svg', '<svg aria-hidden="true"').replace(/ class="[^"]*"/, ' class="icon"'));
       a.href = j.content_urls?.mobile?.page || j.content_urls?.desktop?.page || '#';
       a.target = '_blank'; a.rel = 'noopener';
       wiki.append(a, el('p', 'license', 'Texto: Wikipedia, CC BY-SA 4.0'));

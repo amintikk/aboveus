@@ -1,8 +1,29 @@
 import { defineConfig } from 'vite';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+
+// Inlines Lucide icons (ISC) at build time: <i data-icon="name" class="..."></i> -> <svg ...>.
+function lucideIcons() {
+  const cache = new Map();
+  const svg = name => {
+    if (!cache.has(name)) {
+      const raw = readFileSync(resolve(import.meta.dirname, `node_modules/lucide-static/icons/${name}.svg`), 'utf8');
+      cache.set(name, raw.replace(/<!--.*?-->\s*/s, '').replace(/\n\s*/g, ' ').replace(/ class="[^"]*"/, '').replace(/ width="24" height="24"/, '').trim());
+    }
+    return cache.get(name);
+  };
+  return {
+    name: 'lucide-icons',
+    transformIndexHtml(html) {
+      return html.replace(/<i data-icon="([a-z0-9-]+)"(?: class="([^"]*)")?><\/i>/g,
+        (_, name, cls) => svg(name).replace('<svg', `<svg class="icon${cls ? ' ' + cls : ''}" aria-hidden="true" focusable="false"`));
+    },
+  };
+}
 
 const r = p => resolve(import.meta.dirname, p);
 export default defineConfig({
+  plugins: [lucideIcons()],
   build: {
     target: 'es2020',
     rollupOptions: {

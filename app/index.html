@@ -26,16 +26,16 @@
     </a>
     <div id="status" class="status" aria-live="off"><span class="dir">—</span><span class="loc">—</span></div>
     <nav class="tools">
-      <button class="icon" data-panel="search" aria-label="Buscar objeto" title="Buscar (/)"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
-      <button class="icon" data-panel="layers" aria-label="Capas visibles" title="Capas"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg></button>
-      <button class="icon" data-panel="settings" aria-label="Ajustes y calibración" title="Ajustes"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></button>
+      <button class="icon" data-panel="search" aria-label="Buscar objeto" title="Buscar (/)"><i data-icon="search"></i></button>
+      <button class="icon" data-panel="layers" aria-label="Capas visibles" title="Capas"><i data-icon="layers"></i></button>
+      <button class="icon" data-panel="settings" aria-label="Ajustes y calibración" title="Ajustes"><i data-icon="sliders-horizontal"></i></button>
     </nav>
   </header>
 
   <div id="compassWarn" class="pill warn" hidden>Brújula poco precisa: mueve el móvil dibujando un 8</div>
 
   <button id="aim" class="aim" aria-live="polite" aria-label="Ver la ficha del objeto apuntado">
-    <span class="aim-k"></span><span class="aim-n"></span><span class="aim-m"></span><span class="aim-go" aria-hidden="true">›</span>
+    <span class="aim-k"></span><span class="aim-n"></span><span class="aim-m"></span><i data-icon="chevron-right" class="aim-go"></i>
   </button>
 
   <footer class="bar bottom">
@@ -61,18 +61,18 @@
   </section>
 
   <aside id="sheet" class="sheet" aria-hidden="true" aria-label="Información del objeto">
-    <button id="sheetClose" class="icon close-sheet" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <button id="sheetClose" class="icon close-sheet" aria-label="Cerrar"><i data-icon="x"></i></button>
     <div id="sheetBody"></div>
   </aside>
 
   <aside id="panel-search" class="panel" aria-hidden="true" aria-label="Buscar">
-    <div class="panel-head"><h2>Buscar</h2><button class="icon close" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <input id="q" type="search" placeholder="Luna, Júpiter, ISS, Orión, Sirio, M31…" autocomplete="off" enterkeyhint="search">
+    <div class="panel-head"><h2>Buscar</h2><button class="icon close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
+    <input id="q" type="search" placeholder="Luna, Júpiter, ISS, Orión, Sirio, M31" autocomplete="off" enterkeyhint="search">
     <ul id="results" class="results"></ul>
   </aside>
 
   <aside id="panel-layers" class="panel" aria-hidden="true" aria-label="Capas">
-    <div class="panel-head"><h2>Qué mostrar</h2><button class="icon close" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="panel-head"><h2>Qué mostrar</h2><button class="icon close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
     <div class="toggles">
       <label><input type="checkbox" name="stars"><span class="sw"></span>Estrellas</label>
       <label><input type="checkbox" name="const"><span class="sw"></span>Constelaciones</label>
@@ -89,7 +89,7 @@
   </aside>
 
   <aside id="panel-settings" class="panel" aria-hidden="true" aria-label="Ajustes">
-    <div class="panel-head"><h2>Ajustes</h2><button class="icon close" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+    <div class="panel-head"><h2>Ajustes</h2><button class="icon close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
     <div class="setting">
       <label class="row"><input id="autoCal" type="checkbox"><span class="sw"></span>Calibración automática</label>
       <p class="hint">Con la cámara activa, AboveUs ajusta solo el campo de visión comparando el movimiento de la imagen con el de los sensores, y corrige la brújula cuando ve la Luna o el Sol.</p>
