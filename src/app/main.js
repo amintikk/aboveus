@@ -18,7 +18,7 @@ const video = $('#cam');
 // ---------- persistent settings ----------
 const DEFAULTS = {
   layers: { stars: true, const: true, labels: true, planets: true, dso: true, stations: true, visual: true, starlink: true, gnss: false, aircraft: true, grid: false },
-  calib: 0, fovCam: 66, night: false, manualLoc: null, autoCal: true,
+  calib: 0, fovCam: 66, night: false, manualLoc: null, autoCal: true, aboveOnly: true,
 };
 const store = (() => {
   try { const s = JSON.parse(localStorage.getItem('aboveus') || '{}'); return { ...DEFAULTS, ...s, layers: { ...DEFAULTS.layers, ...(s.layers || {}) } }; }
@@ -105,7 +105,9 @@ function resize() {
   S.W = window.innerWidth; S.H = window.innerHeight;
   canvas.width = Math.round(S.W * S.dpr); canvas.height = Math.round(S.H * S.dpr);
   canvas.style.width = S.W + 'px'; canvas.style.height = S.H + 'px';
-  S.tapeTop = Math.max(0, parseFloat(getComputedStyle($('.hud')).paddingTop) - 44);
+  S.tapeTop = Math.max(0, parseFloat(getComputedStyle($('.hud')).paddingTop) || 0);
+  S.dockTop = $('.dock').getBoundingClientRect().top;
+  S.dialY = S.W >= 820 ? S.H - 56 : S.dockTop - 46;
 }
 window.addEventListener('resize', resize);
 resize();
@@ -592,10 +594,35 @@ function drawReticle() {
   }
 }
 
+// compass dial, bottom left: north mark turns with the view; a dot marks the selected or searched object
+function drawDial() {
+  if (!S.V) return;
+  const g = ctx2d, x = 40, y = S.dialY || S.H - 120, R = 24, { az } = curAz();
+  g.fillStyle = 'rgba(10,12,17,.88)'; g.beginPath(); g.arc(x, y, R + 4, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.14)'; g.lineWidth = 1; g.stroke();
+  for (let d = 0; d < 360; d += 30) {
+    const t = (d - az - 90) * D2R, main = d % 90 === 0;
+    g.strokeStyle = d === 0 ? '#e9c483' : main ? 'rgba(255,255,255,.6)' : 'rgba(255,255,255,.25)';
+    g.lineWidth = d === 0 ? 2 : 1;
+    g.beginPath(); g.moveTo(x + Math.cos(t) * (R - (main ? 6 : 4)), y + Math.sin(t) * (R - (main ? 6 : 4))); g.lineTo(x + Math.cos(t) * R, y + Math.sin(t) * R); g.stroke();
+  }
+  const tn = (-az - 90) * D2R;
+  g.font = '600 10px "IBM Plex Sans Variable", system-ui, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#e9c483';
+  g.fillText('N', x + Math.cos(tn) * (R - 12), y + Math.sin(tn) * (R - 12) + 3.5);
+  g.textAlign = 'left';
+  // where you are looking: fixed pointer at the top
+  g.fillStyle = '#e8ebf1'; g.beginPath(); g.moveTo(x, y - R + 1); g.lineTo(x - 4, y - R + 8); g.lineTo(x + 4, y - R + 8); g.closePath(); g.fill();
+  const obj = S.selected || S.target, v = obj && vecOf(obj);
+  if (v) {
+    const t = (azAltFromEnu(v).az - az - 90) * D2R;
+    g.fillStyle = '#e9c483'; g.beginPath(); g.arc(x + Math.cos(t) * (R + 4), y + Math.sin(t) * (R + 4), 3, 0, Math.PI * 2); g.fill();
+  }
+}
+
 // compass tape along the top edge
 function drawTape() {
   if (!S.V) return;
-  const g = ctx2d, y0 = S.tapeTop || 0, H = 36, B = 72, W = S.W, cx = W / 2;
+  const g = ctx2d, y0 = S.tapeTop || 0, H = 36, B = 40, W = S.W, cx = W / 2;
   const { az } = curAz(), ppd = Math.max(4, W / 100);
   g.fillStyle = 'rgba(10,12,17,.93)'; g.fillRect(0, 0, W, y0 + B);
   g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(0, y0 + B - 1, W, 1);
@@ -673,8 +700,21 @@ function updateAim(now) {
     S.aimT = now;
     aimEl.querySelector('.aim-n').textContent = aimName(best.obj);
     aimEl.querySelector('.aim-m').textContent = aimFacts(best.obj);
+    S.aimSize = [aimEl.offsetWidth, aimEl.offsetHeight];
   }
+  if (best && !hide) placeAim(best);
   aimEl.classList.toggle('show', !hide);
+}
+// The label sits under the object's corner brackets (above them near the bottom), inside the screen.
+function placeAim(a) {
+  const [w, h] = S.aimSize || [200, 50], gap = Math.max(12, a.r + 7) + 10;
+  let x = a.x - w / 2, y = a.y + gap;
+  const bottom = (S.dockTop || S.H) - 70;
+  if (y + h > bottom) y = a.y - gap - h;
+  x = clamp(x, 12, S.W - w - 12); y = clamp(y, (S.tapeTop || 0) + 48, bottom);
+  const p = S.aimPos;
+  S.aimPos = p && Math.hypot(p[0] - x, p[1] - y) < 80 ? [p[0] + (x - p[0]) * 0.4, p[1] + (y - p[1]) * 0.4] : [x, y];
+  aimEl.style.transform = `translate(${S.aimPos[0].toFixed(1)}px, ${S.aimPos[1].toFixed(1)}px)`;
 }
 aimEl.addEventListener('click', () => { if (S.aim) select(S.aim.obj); });
 
@@ -758,6 +798,7 @@ function frame(t) {
   updateAim(t);
   drawReticle();
   drawTape();
+  drawDial();
   runAutoCal(t);
   if (t - (S.statusT || 0) > 250) { S.statusT = t; updateStatus(); }
 }
@@ -960,6 +1001,7 @@ function renderSearch(q) {
   let items = searchIndex();
   if (nq) items = items.filter(it => norm(it.name).includes(nq) || (it.alt && norm(it.alt).includes(nq)));
   else items = items.filter(it => it.rank < 1.2);
+  if (store.aboveOnly) items = items.filter(it => { const v = vecOf(it.obj); return v && v[2] > -0.005; });
   const score = it => it.rank - (nq && norm(it.name).startsWith(nq) ? 3 : 0);
   items.sort((a, b) => score(a) - score(b)).slice(0, 40).forEach(it => {
     const v = vecOf(it.obj), alt = v ? azAltFromEnu(v).alt : null;
@@ -976,6 +1018,8 @@ function renderSearch(q) {
   if (!ul.children.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'Sin resultados'; ul.append(li); }
 }
 $('#q').addEventListener('input', e => renderSearch(e.target.value));
+$('#above').checked = store.aboveOnly;
+$('#above').addEventListener('change', e => { store.aboveOnly = e.target.checked; save(); renderSearch($('#q').value); });
 
 // ---------- messages ----------
 let toastTimer;

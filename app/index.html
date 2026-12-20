@@ -21,10 +21,11 @@
 
   <header class="hud">
     <a class="home" href="/" aria-label="Volver a la página de inicio"><i data-icon="chevron-left"></i></a>
-    <div class="readout" aria-live="off"><span id="az">--</span><span id="alt">--</span></div>
     <span id="calState" class="cal-state" hidden><i data-icon="circle-alert"></i>Brújula imprecisa</span>
     <p id="indoor" class="indoor" hidden><i data-icon="house"></i><span><strong>Parece que estás bajo techo.</strong> Sal al exterior para usar la cámara: dentro no se ve el cielo, la brújula se desvía y no se puede calibrar.</span></p>
   </header>
+
+  <div class="readout" aria-live="off"><div><small>Rumbo</small><span id="az">--</span></div><div><small>Altura</small><span id="alt">--</span></div></div>
 
   <div id="banner" class="banner" role="status" aria-live="polite"><i data-icon="info"></i><span></span></div>
 
@@ -75,6 +76,7 @@
     <div class="grip" aria-hidden="true"></div>
     <div class="panel-head"><h2>Buscar</h2><button class="close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
     <label class="search-field"><i data-icon="search"></i><input id="q" type="search" placeholder="Luna, Júpiter, ISS, Orión, M31" autocomplete="off" enterkeyhint="search" aria-label="Buscar un objeto"></label>
+    <label class="filter"><span>Solo sobre el horizonte</span><input id="above" type="checkbox" role="switch"></label>
     <ul id="results" class="results"></ul>
   </aside>
 
