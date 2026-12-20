@@ -37,6 +37,13 @@ h1, h2, h3, p, ul, dl, dd { margin: 0; }
 .cal-state .icon { width: 15px; height: 15px; }
 .cal-state[hidden] { display: none; }
 
+.indoor { position: fixed; top: calc(var(--st) + 82px); left: 12px; right: 12px; max-width: 420px; margin: 0 auto; display: flex; gap: 10px; align-items: flex-start;
+  padding: 11px 12px; background: var(--surface-2); border: 1px solid rgba(240,179,122,.35); border-radius: 10px; font-size: 14px; color: var(--muted); }
+.indoor strong { color: var(--text); font-weight: 600; }
+.indoor .icon { width: 18px; height: 18px; margin-top: 1px; color: #f0b37a; }
+.indoor[hidden] { display: none; }
+.indoor ~ .banner, body.indoor .banner { top: calc(var(--st) + 168px); }
+
 /* bottom dock */
 .dock { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; height: var(--dock); padding-bottom: var(--sb);
   display: grid; grid-template-columns: repeat(4, 1fr); background: var(--bg); border-top: 1px solid var(--line); }
@@ -131,6 +138,19 @@ h1, h2, h3, p, ul, dl, dd { margin: 0; }
 .wiki-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 14px; color: var(--accent); text-decoration: none; }
 .wiki-link .icon { width: 15px; height: 15px; }
 .license { clear: both; margin-top: 8px; font-size: 12px; color: var(--faint); }
+
+/* flight route */
+.route { margin-top: 14px; }
+.route:empty { display: none; }
+.route-ends { display: flex; justify-content: space-between; gap: 16px; }
+.route-end { display: grid; min-width: 0; }
+.route-end.to { text-align: right; }
+.route-end strong { font: 600 22px/1.1 var(--mono); letter-spacing: -.01em; }
+.route-end span { color: var(--muted); font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.route-bar { position: relative; height: 2px; margin: 14px 10px 12px; background: var(--line-2); border-radius: 1px; }
+.route-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 1px; }
+.route-plane { position: absolute; top: 50%; width: 18px; height: 18px; color: var(--accent); transform: translate(-50%, -50%) rotate(45deg); }
+.route-note { color: var(--muted); font-size: 13.5px; }
 
 /* search */
 .search-field { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 12px; margin-top: 6px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 10px; }

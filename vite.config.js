@@ -37,5 +37,6 @@ export default defineConfig({
   server: { proxy: {
     '/api/tle': { target: 'https://celestrak.org', changeOrigin: true, rewrite: p => p.replace(/^\/api\/tle\/(\w+)/, '/NORAD/elements/gp.php?GROUP=$1&FORMAT=tle') },
     '/api/aircraft': { target: 'https://api.adsb.lol', changeOrigin: true, rewrite: p => p.replace(/^\/api\/aircraft\/([-\d.]+)\/([-\d.]+)/, '/v2/point/$1/$2/135') },
+    '/api/route': { target: 'https://api.adsbdb.com', changeOrigin: true, rewrite: p => p.replace(/^\/api\/route\//, '/v0/callsign/') },
   } },
 });

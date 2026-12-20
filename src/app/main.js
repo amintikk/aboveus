@@ -8,6 +8,7 @@ import { DeviceOrientation, quat, screenAngle } from './orientation.js';
 import { AircraftFeed } from './aircraft.js';
 import { renderInfo, cardinal, fmt } from './info.js';
 import { AutoCal } from './autocal.js';
+import { routeIfReady, checkRoute } from './routes.js';
 
 const D2R = Math.PI / 180;
 const $ = s => document.querySelector(s);
@@ -116,6 +117,7 @@ async function startCamera() {
   });
   if (!S.wantAR) { stream.getTracks().forEach(t => t.stop()); return; }
   video.srcObject = stream;
+  S.track = stream.getVideoTracks()[0] || null;
   await video.play().catch(() => {});
   S.camera = true;
   document.body.classList.add('has-camera');
@@ -124,7 +126,8 @@ function stopCamera() {
   const st = video.srcObject;
   if (st) st.getTracks().forEach(t => t.stop());
   video.srcObject = null;
-  S.camera = false;
+  S.camera = false; S.track = null;
+  setIndoor(false); autocal.indoorScore = 0; autocal.indoor = false;
   document.body.classList.remove('has-camera');
 }
 
@@ -637,7 +640,12 @@ function aimFacts(o) {
     const k = { stations: 'Estación espacial', visual: 'Satélite', starlink: 'Starlink', gnss: 'Satélite de navegación' }[m.group] || 'Satélite';
     return l ? `${k} a ${fmt.num(l.height)} km, ${l.lit ? 'iluminado' : 'en sombra'}` : k;
   }
-  if (o.kind === 'plane') { const a = o.a; const alt = a.altFt != null ? ` a ${fmt.num(a.altFt * 0.3048 / 1000, 1)} km` : ''; return `${a.type || 'Avión'}${alt}${a.gs ? `, ${fmt.num(a.gs * 1.852)} km/h` : ''}`; }
+  if (o.kind === 'plane') {
+    const a = o.a, alt = a.altFt != null ? `${fmt.num(a.altFt * 0.3048 / 1000, 1)} km de altura` : '';
+    const rt = a.flight ? routeIfReady(a.flight) : null;
+    if (rt && checkRoute(rt, a)) return `De ${rt.origin.city} a ${rt.destination.city}${alt ? ', ' + alt : ''}`;
+    return [a.type || 'Avión', alt, a.gs ? `${fmt.num(a.gs * 1.852)} km/h` : null].filter(Boolean).join(', ');
+  }
   return '';
 }
 const aimEl = $('#aim');
@@ -674,12 +682,18 @@ aimEl.addEventListener('click', () => { if (S.aim) select(S.aim.obj); });
 const autocal = new AutoCal(video);
 let lastCalToast = 0;
 function runAutoCal(now) {
-  if (S.mode !== 'ar' || !S.camera || !store.autoCal || !S.Vraw || !video.videoWidth || S.zoom !== 1) return;
+  if (S.mode !== 'ar' || !S.camera || !S.Vraw || !video.videoWidth) return;
   const vw = video.videoWidth, vh = video.videoHeight;
   const fRaw = (Math.max(vw, vh) / 2) / Math.tan(store.fovCam * D2R / 2) * S.scale0;
   autocal.step({
     now, V: S.Vraw, f: fRaw, cx: S.cx, cy: S.cy, W: S.W, H: S.H, scale: S.scale0, bodies: S.bodies,
     project: projectWith,
+    calibrate: store.autoCal && S.zoom === 1,
+    alt: Math.asin(clamp(-S.Vraw[8], -1, 1)) / D2R,
+    sunAlt: S.sunAlt ?? 0,
+    stars: brightStars,
+    exposure: () => { try { const st = S.track?.getSettings?.(); return st && st.exposureTime ? { t: st.exposureTime, iso: st.iso } : null; } catch { return null; } },
+    onIndoor: setIndoor,
     fovFromF: f => 2 * Math.atan((Math.max(vw, vh) / 2) / (f / S.scale0)) / D2R,
     onFov: (deg, first) => {
       const before = store.fovCam;
@@ -690,9 +704,30 @@ function runAutoCal(now) {
     onHeading: (d, name) => {
       store.calib = clamp(((store.calib + d + 540) % 360) - 180, -180, 180);
       orient.userOffset = store.calib; save(); syncSettings();
-      if (now - lastCalToast > 30000) { lastCalToast = now; toast(`Brújula ajustada con ${name === 'Sol' ? 'el Sol' : 'la Luna'}`); }
+      if (now - lastCalToast > 30000) { lastCalToast = now; toast(`Brújula ajustada con ${name === 'Sol' ? 'el Sol' : name === 'Luna' ? 'la Luna' : 'las estrellas'}`); }
     },
   });
+}
+
+// Bright stars and planets above the horizon, for the star-pattern compass correction (cached 1 s).
+let brightCache = { t: 0, list: [] };
+function brightStars() {
+  const now = Date.now();
+  if (now - brightCache.t < 1000) return brightCache.list;
+  const sky = S.sky, list = [], w = [0, 0, 0];
+  for (let i = 0; i < sky.stars.length && sky.stars[i][2] < 3; i++) {
+    eqToEnu(sky.starVec, i * 3, w);
+    if (w[2] > 0.1) list.push(azAltFromEnu(w));
+  }
+  for (const b of S.bodies) if (b.kind === 'planet' && b.mag < 1.5 && b.alt > 5) list.push({ az: b.az, alt: b.alt });
+  brightCache = { t: now, list };
+  return list;
+}
+
+function setIndoor(v) {
+  S.indoor = v;
+  $('#indoor').hidden = !v;
+  document.body.classList.toggle('indoor', v);
 }
 
 let last = performance.now();
@@ -734,7 +769,7 @@ function updateStatus() {
   $('#az').textContent = `${Math.round((az + 360) % 360)}° ${cardinal(az)}`;
   $('#alt').textContent = `${alt >= 0 ? '+' : ''}${Math.round(alt)}°`;
   $('#locNow').textContent = S.loc === 'gps' ? `GPS, precisión ${Math.round(S.locAcc || 0)} m` : S.loc === 'manual' ? `${fmt.num(S.lat, 3)}, ${fmt.num(S.lon, 3)}` : 'Aproximada (Madrid)';
-  $('#calState').hidden = !(S.mode === 'ar' && orient.accuracy != null && (orient.accuracy < 0 || orient.accuracy > 25));
+  $('#calState').hidden = S.indoor || !(S.mode === 'ar' && orient.accuracy != null && (orient.accuracy < 0 || orient.accuracy > 25));
 }
 
 // ---------- interaction ----------

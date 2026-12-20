@@ -1,5 +1,7 @@
 // Detail sheet content for every kind of object, plus Wikipedia summaries (es.wikipedia.org REST API).
 import externalLink from 'lucide-static/icons/external-link.svg?raw';
+import planeIcon from 'lucide-static/icons/plane.svg?raw';
+import { getRoute, checkRoute } from './routes.js';
 import { riseSet, moonInfo, constellationAt, bvTemp, spectralClass, azAltFromEnu, sunAltitude } from './astro.js';
 
 const wikiCache = new Map();
@@ -62,7 +64,7 @@ export function renderInfo(root, obj, ctx) {
     return { az, alt };
   };
   const p = pos();
-  const addPos = (none) => { if (!p) { add('Posición', none); return; } add('Altura', fmt.deg(p.alt)); add('Dirección', `${cardinal(p.az)}, ${fmt.num(p.az)}°`); };
+  const addPos = (none) => { if (!p) { add('Posición', none); return; } add(obj.kind === 'plane' || obj.kind === 'sat' ? 'Sobre el horizonte' : 'Altura', fmt.deg(p.alt)); add('Dirección', `${cardinal(p.az)}, ${fmt.num(p.az)}°`); };
   let wikiTitles = [];
   const { sky } = ctx;
 
@@ -176,6 +178,28 @@ export function renderInfo(root, obj, ctx) {
     sub.textContent = a.desc || a.type || 'Avión';
     add('Matrícula', a.reg);
     addPos();
+    if (a.flight) {
+      const box = el('div', 'route');
+      head.after(box);
+      getRoute(a.flight).then(rt => {
+        if (!root.isConnected || !rt) return;
+        const chk = checkRoute(rt, a);
+        if (rt.airline) { const row = el('div'); row.append(el('dt', null, 'Aerolínea'), el('dd', null, rt.airline)); facts.prepend(row); }
+        if (!chk) {
+          box.append(el('p', 'route-note', `La ruta registrada para ${a.flight} (de ${rt.origin.city} a ${rt.destination.city}) no encaja con su posición actual, así que no la damos por buena.`));
+          return;
+        }
+        const end = (ap, cls) => { const d = el('div', cls); d.append(el('strong', null, ap.iata || ''), el('span', null, ap.city)); d.title = ap.name; return d; };
+        const ends = el('div', 'route-ends');
+        ends.append(end(rt.origin, 'route-end'), end(rt.destination, 'route-end to'));
+        const bar = el('div', 'route-bar'), fill = el('span', 'route-fill');
+        fill.style.width = `${(chk.progress * 100).toFixed(1)}%`;
+        bar.append(fill);
+        bar.insertAdjacentHTML('beforeend', planeIcon.replace(/<!--.*?-->/s, '').replace('<svg', '<svg aria-hidden="true"').replace(/ class="[^"]*"/, ' class="icon route-plane"'));
+        bar.lastElementChild.style.left = `${(chk.progress * 100).toFixed(1)}%`;
+        box.append(ends, bar, el('p', 'route-note', `${fmt.num(chk.flown)} km recorridos, faltan ${fmt.num(chk.remaining)} km`));
+      });
+    }
     add('Altitud', a.altFt != null ? `${fmt.num(a.altFt * 0.3048)} m (${fmt.num(a.altFt)} ft)` : null);
     add('Velocidad', a.gs != null ? `${fmt.num(a.gs * 1.852)} km/h` : null);
     add('Rumbo', a.track != null ? `${fmt.num(a.track)}° (${cardinal(a.track)})` : null);

@@ -2,7 +2,11 @@
 //  1. Field of view: compares how far the image moves between frames with how far the sensors say
 //     the phone turned. The ratio is the error of the focal length we use to draw the sky.
 //  2. Compass: when the Moon or the Sun is in view, finds it in the image and corrects the heading.
+//  3. Compass at night: finds bright stars and planets in a sharper frame and matches the pattern.
+//  4. Indoors: recognises a ceiling (lit at night, dim and textured by day) and pauses calibration.
 const W = 160; // analysis width in video pixels
+const WS = 480; // star analysis width
+const D2R = Math.PI / 180;
 
 export class AutoCal {
   constructor(video) {
@@ -14,9 +18,17 @@ export class AutoCal {
     this.headSamples = [];
     this.lastT = 0;
     this.fovLocked = false;  // a stable estimate was applied this session
+    this.cvS = document.createElement('canvas');
+    this.gS = this.cvS.getContext('2d', { willReadFrequently: true });
+    this.starT = 0;
+    this.starSamples = [];
+    this.indoor = false;     // current verdict
+    this.indoorScore = 0;    // seconds of evidence, positive = indoors
+    this.sceneT = 0;
+    this.expSeen = null;     // exposure values seen, to know whether the browser reports them live
   }
 
-  reset() { this.prev = null; this.fovSamples = []; this.headSamples = []; this.fovLocked = false; }
+  reset() { this.prev = null; this.fovSamples = []; this.headSamples = []; this.starSamples = []; this.fovLocked = false; }
 
   // Grabs a small grey frame; returns {px, aw, ah} or null.
   grab() {
@@ -27,19 +39,116 @@ export class AutoCal {
     this.g.drawImage(v, 0, 0, aw, ah);
     const d = this.g.getImageData(0, 0, aw, ah).data;
     const px = new Float32Array(aw * ah);
-    for (let i = 0, j = 0; j < px.length; i += 4, j++) px[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-    return { px, aw, ah };
+    let r = 0, gr = 0, b = 0;
+    for (let i = 0, j = 0; j < px.length; i += 4, j++) { px[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; r += d[i]; gr += d[i + 1]; b += d[i + 2]; }
+    const n = px.length;
+    return { px, aw, ah, rgb: [r / n, gr / n, b / n] };
   }
 
   // ctx: {now, V (raw view), f (focal px incl. zoom), cx, cy, scale (video->screen incl. zoom), W, H, project(v, V, f)->[x,y]|null,
   //       bodies, onFov(deg), onHeading(deltaDeg, name), fovFromF(f)->deg}
+  //       calibrate (bool), alt (camera altitude, deg), sunAlt, stars() -> [{az, alt}], exposure() -> {t, iso}|null,
+  //       onIndoor(bool)
   step(ctx) {
     if (ctx.now - this.lastT < 90) return;
+    const dt = Math.min(0.5, (ctx.now - this.lastT) / 1000);
     this.lastT = ctx.now;
     const fr = this.grab();
     if (!fr) return;
+    this.scene(fr, ctx, dt);
+    if (!ctx.calibrate || this.indoor) { this.prev = null; return; }
     this.flow(fr, ctx);
     this.bright(fr, ctx);
+    if (ctx.sunAlt < -8 && ctx.now - this.starT > 350) { this.starT = ctx.now; this.stars(ctx); }
+  }
+
+  // ---------- 4. indoors ----------
+  // Evidence only counts when the phone points well above the horizon, where outdoors there is only sky.
+  // With live exposure data (Android): scene luminance = brightness / (exposure time x ISO). A daylight sky
+  // is thousands of times brighter than a ceiling; a night sky far darker than a lit room.
+  // Without it (iOS): at night, a bright frame pointing up means a lit ceiling.
+  scene(fr, ctx, dt) {
+    let vote = 0; // +1 indoors, -1 outdoors, 0 unknown
+    const [r, g, b] = fr.rgb, luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    const ex = ctx.exposure ? ctx.exposure() : null;
+    if (ex && ex.t > 0) {
+      const key = ex.t * (ex.iso || 100);
+      if (!this.expSeen) this.expSeen = { min: key, max: key };
+      this.expSeen.min = Math.min(this.expSeen.min, key); this.expSeen.max = Math.max(this.expSeen.max, key);
+    }
+    const live = ex && ex.t > 0 && this.expSeen && this.expSeen.max > this.expSeen.min * 1.5;
+    if (ctx.alt > 35) {
+      if (live) {
+        // exposure time in 100 µs units (Image Capture spec)
+        const L = luma / (ex.t * 1e-4 * (ex.iso || 100));
+        if (ctx.sunAlt > 3) vote = L < 400 ? 1 : L > 1500 ? -1 : 0;
+        else if (ctx.sunAlt < -8) vote = L > 3 ? 1 : L < 0.8 ? -1 : 0;
+      } else if (ctx.sunAlt < -8) {
+        vote = luma > 105 ? 1 : luma < 70 ? -1 : 0;
+      } else if (ctx.sunAlt > 3 && b > r + 12 && b > 90) {
+        vote = -1; // blue sky
+      }
+    }
+    // hysteresis: 2.5 s of evidence to switch on, 2 s to switch off; unknown decays slowly toward outdoors
+    this.indoorScore = Math.max(-2, Math.min(3, this.indoorScore + (vote > 0 ? dt : vote < 0 ? -dt : -dt * 0.1)));
+    const was = this.indoor;
+    if (!this.indoor && this.indoorScore >= 2.5) this.indoor = true;
+    else if (this.indoor && this.indoorScore <= 0.5) this.indoor = false;
+    if (was !== this.indoor) { if (this.indoor) this.reset(); if (ctx.onIndoor) ctx.onIndoor(this.indoor); }
+  }
+
+  // ---------- 3. heading from bright stars ----------
+  // Detects point sources (local maxima well above a smoothed background, small footprint) in a 480 px
+  // frame, converts them to azimuth/altitude with our model and pairs them with catalogue stars and planets.
+  // Altitude comes from gravity and is trusted (|dAlt| < 1.5°); the azimuth differences of all pairs vote
+  // in a histogram. A clear peak backed by 3+ different stars is one estimate; several consistent estimates
+  // in a few seconds correct the compass.
+  stars(ctx) {
+    const v = this.video;
+    if (!v.videoWidth || v.readyState < 2 || !ctx.stars) return;
+    const aw = WS, ah = Math.round(WS * v.videoHeight / v.videoWidth);
+    if (this.cvS.width !== aw || this.cvS.height !== ah) { this.cvS.width = aw; this.cvS.height = ah; }
+    this.gS.drawImage(v, 0, 0, aw, ah);
+    const d = this.gS.getImageData(0, 0, aw, ah).data;
+    const px = new Float32Array(aw * ah);
+    for (let i = 0, j = 0; j < px.length; i += 4, j++) px[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    const det = detectPoints(px, aw, ah);
+    if (det.length < 3) return;
+    const k = ctx.scale * (v.videoWidth / aw), V = ctx.V;
+    const pts = [];
+    for (const p of det) {
+      const x = (p.u - aw / 2) * k + ctx.cx, y = (p.v - ah / 2) * k + ctx.cy;
+      const rx = (x - ctx.cx) / ctx.f, ry = -(y - ctx.cy) / ctx.f;
+      const w = [V[0] * rx + V[3] * ry - V[6], V[1] * rx + V[4] * ry - V[7], V[2] * rx + V[5] * ry - V[8]];
+      const alt = Math.asin(w[2] / Math.hypot(...w)) / D2R;
+      if (alt < 8 || alt > 75) continue;
+      pts.push({ az: Math.atan2(w[0], w[1]) / D2R, alt });
+    }
+    const cat = ctx.stars().filter(s => s.alt > 8 && s.alt < 75);
+    if (pts.length < 3 || cat.length < 3) return;
+    // vote
+    const BIN = 0.5, RANGE = 15, NB = Math.round(2 * RANGE / BIN) + 1, hist = new Array(NB).fill(null).map(() => []);
+    for (const p of pts) for (let ci = 0; ci < cat.length; ci++) {
+      const c = cat[ci];
+      if (Math.abs(c.alt - p.alt) > 1.5) continue;
+      const dAz = ((c.az - p.az + 540) % 360) - 180;
+      if (Math.abs(dAz) > RANGE) continue;
+      hist[Math.round((dAz + RANGE) / BIN)].push({ d: dAz, ci });
+    }
+    const support = i => { const ids = new Set(); for (let j = i - 1; j <= i + 1; j++) if (hist[j]) for (const h of hist[j]) ids.add(h.ci); return ids.size; };
+    let best = -1, bs = 0, second = 0;
+    for (let i = 0; i < NB; i++) { const sp = support(i); if (sp > bs) { bs = sp; best = i; } }
+    for (let i = 0; i < NB; i++) if (Math.abs(i - best) > 3) second = Math.max(second, support(i));
+    if (bs < 3 || bs < second * 1.6 + 0.5) return;
+    const ds = [];
+    for (let j = best - 1; j <= best + 1; j++) if (hist[j]) for (const h of hist[j]) ds.push(h.d);
+    this.starSamples.push({ d: median(ds), t: ctx.now });
+    this.starSamples = this.starSamples.filter(s => ctx.now - s.t < 4000);
+    if (this.starSamples.length >= 4) {
+      const all = this.starSamples.map(s => s.d), m = median(all), mad = median(all.map(x => Math.abs(x - m)));
+      if (mad < 0.5 && Math.abs(m) > 0.3) { ctx.onHeading(m * 0.8, 'estrellas'); this.starSamples = []; }
+      else if (mad < 0.5) this.starSamples = this.starSamples.slice(-3);
+    }
   }
 
   // ---------- 1. focal length from image motion ----------
@@ -141,6 +250,44 @@ export class AutoCal {
       return;
     }
   }
+}
+
+// Point sources: residual over a 15 px box-blurred background, local maximum in 5x5, small footprint.
+function detectPoints(px, aw, ah) {
+  // integral image for the background
+  const I = new Float64Array((aw + 1) * (ah + 1));
+  for (let y = 0; y < ah; y++) { let row = 0; for (let x = 0; x < aw; x++) { row += px[y * aw + x]; I[(y + 1) * (aw + 1) + x + 1] = I[y * (aw + 1) + x + 1] + row; } }
+  const R = 7, bg = (x, y) => {
+    const x0 = Math.max(0, x - R), x1 = Math.min(aw, x + R + 1), y0 = Math.max(0, y - R), y1 = Math.min(ah, y + R + 1);
+    return (I[y1 * (aw + 1) + x1] - I[y0 * (aw + 1) + x1] - I[y1 * (aw + 1) + x0] + I[y0 * (aw + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+  };
+  // noise: median absolute residual on a sparse grid
+  const res = [];
+  for (let y = R; y < ah - R; y += 6) for (let x = R; x < aw - R; x += 6) res.push(Math.abs(px[y * aw + x] - bg(x, y)));
+  const noise = Math.max(2, median(res) * 1.5);
+  const thr = Math.max(22, noise * 6), out = [];
+  for (let y = 3; y < ah - 3; y++) for (let x = 3; x < aw - 3; x++) {
+    const i = y * aw + x, val = px[i];
+    if (val < 60) continue;
+    const r = val - bg(x, y);
+    if (r < thr) continue;
+    let isMax = true;
+    for (let dy = -2; dy <= 2 && isMax; dy++) for (let dx = -2; dx <= 2; dx++) if ((dx || dy) && px[i + dy * aw + dx] > val) { isMax = false; break; }
+    if (!isMax) continue;
+    // footprint: pixels above half the peak residual in 9x9; stars are a few pixels, lamps and windows many
+    const half = bg(x, y) + r / 2;
+    let n = 0, su = 0, sv = 0, sw = 0;
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+      const yy = y + dy, xx = x + dx;
+      if (yy < 0 || xx < 0 || yy >= ah || xx >= aw) continue;
+      const p = px[yy * aw + xx];
+      if (p > half) { n++; const w = p - half; su += xx * w; sv += yy * w; sw += w; }
+    }
+    if (n > 20) continue;
+    out.push({ u: su / sw + 0.5, v: sv / sw + 0.5, r });
+  }
+  out.sort((a, b) => b.r - a.r);
+  return out.slice(0, 40);
 }
 
 // Mean absolute difference between a tile of the previous frame and the current frame displaced by (du,dv),
