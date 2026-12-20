@@ -1,0 +1,71 @@
+.mast, .copy, .scene, .scene button, figcaption, .guide h3 { display: flex; align-items: center; }
+.mast, .copy { padding-inline: 5.5vw; color: var(--ink); }
+.mast { position: absolute; z-index: 1; width: 47%; height: 112px; justify-content: space-between; }
+.mast a { display: flex; align-items: center; gap: 8px; }
+.mast a:last-child { font-size: 15px; }
+.mast a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.intro { display: grid; grid-template-columns: 47% 53%; background: #f6f4eb; }
+.copy { flex-direction: column; align-items: flex-start; justify-content: center; min-height: clamp(740px,100svh,1040px); padding-block: 134px 82px; }
+.copy h1 { font-size: 8.65vw; letter-spacing: -.075em; font-weight: 550; line-height: .96; }
+.copy p { max-width: 22em; font-size: clamp(18px,1.52vw,25px); line-height: 1.48; margin: 32px 0 38px; color: #41474e; }
+.copy .btn.primary { background: var(--ink); color: white; }
+.copy .btn.primary:hover { background: #263345; }
+body .btn { border-radius: 40px; padding: 16px 27px; gap: 24px; font-size: 18px; }
+small { font: 13px var(--mono); margin-top: 18px; }
+.scene { position: relative; isolation: isolate; background: var(--ink); }
+.scene img { position: absolute; width: 100%; height: 100%; object-fit: cover; z-index: -1; object-position: 65%; }
+.scene button { background: transparent; padding: 0; border: 0; justify-content: center; }
+.scene > button { position: absolute; gap: 9px; min-height: 46px; font: 15px var(--mono); text-shadow: 0 1px 5px #000; }
+.scene > button .icon { width: 32px; height: 32px; padding: 5px; filter: drop-shadow(0 1px 3px #000); }
+.scene > button:is(:hover,[aria-pressed=true]) { color: var(--gold); }
+.scene > button[aria-pressed=true] .icon { outline: 1px solid; outline-offset: 5px; border-radius: 50%; margin-right: 6px; }
+.venus { left: 26%; top: 43%; }
+.venus::before { content: ''; position: absolute; left: 13px; width: 6px; height: 6px; border-radius: 50%; background: white; box-shadow: 0 0 7px white; }
+.iss { left: 56%; top: 17%; }
+.flight { left: 69%; top: 52%; }
+figcaption { position: absolute; inset: auto 0 0; gap: 10px; padding: 70px 6% 6%; background: linear-gradient(transparent,#030711 72%); font-size: 16px; }
+figcaption div { margin-right: auto; }
+figcaption strong { display: block; font-size: 23px; font-weight: 550; }
+figcaption button { border-radius: 50%; width: 46px; height: 46px; flex: none; outline: 1px solid #ffffff80; }
+figcaption button:hover { background: #ffffff24; }
+figcaption button:focus-visible { outline: 2px solid var(--gold); }
+main .wrap { display: grid; grid-template-columns: 40% 1fr; gap: 8%; padding-block: 110px; max-width: 1120px; }
+.guide { align-items: center; }
+.guide figure { justify-self: center; }
+.guide img { display: block; width: min(100%,312px); height: auto; border: 1px solid #394355; border-radius: 32px; }
+.guide p, details p { color: var(--muted); line-height: 1.6; }
+.guide p { margin-top: 16px; }
+.guide h3 { margin-top: 36px; gap: 12px; font-size: 22px; }
+.faq { border-top: 1px solid var(--line); }
+@media (max-width: 960px) {
+  .mast, .copy { padding-inline: 4vw; }
+  .mast a:last-child { font-size: 13px; }
+  main .wrap { gap: 5%; }
+  figcaption strong { font-size: 19px; }
+  figcaption { font-size: 14px; }
+}
+@media (max-width: 760px) {
+  .intro { display: block; }
+  .mast, .copy { padding-inline: 6%; }
+  .mast { width: 100%; height: 76px; }
+  .brand img { width: 31px; height: 31px; }
+  .copy { min-height: auto; padding-block: 100px 34px; }
+  .copy h1 { font-size: min(17vw,86px); }
+  .copy p { font-size: 17px; margin: 20px 0 23px; }
+  body .btn { font-size: 16px; padding: 13px 22px; }
+  small { font-size: 12px; margin-top: 12px; }
+  .scene { height: clamp(360px,44svh,550px); }
+  .scene > button { font-size: 13px; gap: 4px; }
+  .venus { left: 17%; top: 33%; }
+  .iss { top: 9%; }
+  .flight { left: 65%; top: 42%; }
+  figcaption { padding: 50px 5% 18px; line-height: 1.3; }
+  figcaption div { min-height: 68px; display: grid; align-items: center; }
+  figcaption strong { font-size: 17px; margin-bottom: 4px; }
+  figcaption button { width: 42px; height: 42px; }
+  main .wrap { grid-template-columns: 1fr; gap: 36px; padding-block: 56px; }
+  .guide figure { order: 1; }
+  .guide img { width: 260px; }
+  .guide h3 { font-size: 19px; }
+  body .foot { gap: 30px; }
+}
