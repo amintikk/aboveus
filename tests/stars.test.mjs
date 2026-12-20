@@ -2,6 +2,9 @@
 // Run: node tests/stars.test.mjs
 globalThis.document = { createElement: () => ({ getContext: () => ({}) }) };
 const { AutoCal } = await import('../src/app/autocal.js');
+// Every check prints OK or FAIL as its last value; any FAIL makes the script exit with code 1.
+let failed = false;
+const check = (...parts) => { console.log(...parts); if (parts.at(-1) !== 'OK') failed = true; };
 const D2R = Math.PI / 180;
 
 function view(yawDeg, pitchDeg) {
@@ -66,7 +69,7 @@ for (let i = 0; i < 60 && corr == null; i++) {
     fovFromF: () => 66, onFov: () => {}, onHeading: d => { corr = d; } });
 }
 const ERR = Number(process.env.ERR || 3), want = ERR * 0.8;
-console.log(`Heading off by ${ERR}° (stars to mag ${process.env.VIS || 3}) -> correction`, corr && corr.toFixed(2), `(expected ≈ ${want.toFixed(1)})`, corr && Math.abs(corr - want) < 0.4 ? 'OK' : 'FAIL');
+check(`Heading off by ${ERR}° (stars to mag ${process.env.VIS || 3}) -> correction`, corr && corr.toFixed(2), `(expected ≈ ${want.toFixed(1)})`, corr && Math.abs(corr - want) < 0.4 ? 'OK' : 'FAIL');
 
 // 2) No false correction when the compass is right
 const cal3 = Object.assign(new AutoCal({ videoWidth: vw, videoHeight: vh, readyState: 4 }), { grab: cal.grab, gS: cal.gS, cvS: { width: 0, height: 0 } });
@@ -78,7 +81,7 @@ for (let i = 0; i < 40; i++) {
   cal3.step({ now: i * 400, V: view(yaw, 40), f, ...scr, scale, bodies: [], project, calibrate: true, alt: 40, sunAlt: -20,
     stars: () => cat.map(s => ({ az: s.az, alt: s.alt })), exposure: () => null, fovFromF: () => 66, onFov: () => {}, onHeading: d => { corr3 = d; } });
 }
-console.log('Heading correct -> correction', corr3, corr3 == null ? 'OK' : 'FAIL');
+check('Heading correct -> correction', corr3, corr3 == null ? 'OK' : 'FAIL');
 
 // 3) Indoors: lit ceiling at night (no exposure data), then sky again
 const cal2 = new AutoCal({ videoWidth: vw, videoHeight: vh, readyState: 0 });
@@ -91,7 +94,7 @@ const run = (luma, secs, alt = 70) => { for (let i = 0; i < secs * 10; i++, t +=
 run(150, 1); const early = state;
 run(150, 3); const on = state;
 run(30, 3); const off = state;
-console.log('Indoors at night: after 1 s', early, ', after 4 s', on, ', back outside', off, early == null && on === true && off === false ? 'OK' : 'FAIL');
+check('Indoors at night: after 1 s', early, ', after 4 s', on, ', back outside', off, early == null && on === true && off === false ? 'OK' : 'FAIL');
 
 // 4) Indoors by day with live exposure: ceiling 1/60 s ISO 400 vs sky 1/2000 s ISO 50
 const cal4 = new AutoCal({ videoWidth: vw, videoHeight: vh, readyState: 0 });
@@ -104,4 +107,6 @@ const run4 = (luma, ex, secs) => { for (let i = 0; i < secs * 10; i++, t += 100)
 run4(180, { t: 5, iso: 50 }, 2); const sky = st4;
 run4(130, { t: 166, iso: 400 }, 4); const ceil = st4;
 run4(180, { t: 5, iso: 50 }, 4); const sky2 = st4;
-console.log('Indoors by day (exposure): sky', sky, ', ceiling', ceil, ', sky again', sky2, sky == null && ceil === true && sky2 === false ? 'OK' : 'FAIL');
+check('Indoors by day (exposure): sky', sky, ', ceiling', ceil, ', sky again', sky2, sky == null && ceil === true && sky2 === false ? 'OK' : 'FAIL');
+
+if (failed) process.exitCode = 1;

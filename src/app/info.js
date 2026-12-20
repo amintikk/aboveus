@@ -21,6 +21,12 @@ export function cardinal(az) {
   return ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSO', 'SO', 'OSO', 'O', 'ONO', 'NO', 'NNO'][Math.round(az / 22.5) % 16];
 }
 
+// File page of a Wikimedia image from its thumbnail URL (…/commons/thumb/a/ab/Name.jpg/320px-Name.jpg).
+function imageFilePage(src) {
+  const m = /\.wikimedia\.org\/wikipedia\/(commons|es)\/(?:thumb\/)?[0-9a-f]\/[0-9a-f]{2}\/([^/?]+)/.exec(src || '');
+  if (!m) return null;
+  return `https://${m[1] === 'commons' ? 'commons.wikimedia.org' : 'es.wikipedia.org'}/wiki/File:${m[2]}`;
+}
 async function wikiSummary(titles) {
   for (const t of titles.filter(Boolean)) {
     if (wikiCache.has(t)) { const c = wikiCache.get(t); if (c) return c; continue; }
@@ -237,7 +243,14 @@ export function renderInfo(root, obj, ctx) {
       a.insertAdjacentHTML('beforeend', externalLink.replace(/<!--.*?-->/s, '').replace('<svg', '<svg aria-hidden="true"').replace(/ class="[^"]*"/, ' class="icon"'));
       a.href = j.content_urls?.mobile?.page || j.content_urls?.desktop?.page || '#';
       a.target = '_blank'; a.rel = 'noopener';
-      wiki.append(a, el('p', 'license', 'Texto: Wikipedia, CC BY-SA 4.0'));
+      const lic = el('p', 'license', 'Texto: Wikipedia, CC BY-SA 4.0');
+      const file = imageFilePage(j.thumbnail?.source);
+      if (file) {
+        // the picture keeps its own licence: link its file page, where author and licence are listed
+        const f = el('a', '', 'autor y licencia'); f.href = file; f.target = '_blank'; f.rel = 'noopener';
+        lic.append('. Imagen: ', f);
+      }
+      wiki.append(a, lic);
     });
   }
 }

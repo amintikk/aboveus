@@ -21,9 +21,34 @@ function lucideIcons() {
   };
 }
 
+// Ships the licences with the site: dist/LICENSE.txt (this project) and dist/THIRD_PARTY.txt
+// (THIRD_PARTY.md followed by the licence texts of the libraries bundled into the pages and worker).
+function licenceFiles() {
+  const read = p => readFileSync(resolve(import.meta.dirname, p), 'utf8').trim();
+  const libs = [
+    // astronomy-engine ships no LICENSE file; its MIT notice is the header of astronomy.js.
+    ['astronomy-engine', () => read('node_modules/astronomy-engine/astronomy.js').match(/MIT License[\s\S]*?SOFTWARE\./)[0].replace(/^ {4}/gm, '')],
+    ['satellite.js', () => read('node_modules/satellite.js/LICENSE.md')],
+    ['geomagnetism', () => read('node_modules/geomagnetism/LICENSE')],
+    ['lucide-static', () => read('node_modules/lucide-static/LICENSE')],
+    ['@fontsource-variable/ibm-plex-sans (IBM Plex Sans)', () => read('node_modules/@fontsource-variable/ibm-plex-sans/LICENSE')],
+    ['@fontsource/ibm-plex-mono (IBM Plex Mono)', () => read('node_modules/@fontsource/ibm-plex-mono/LICENSE')],
+  ];
+  return {
+    name: 'licence-files',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'LICENSE.txt', source: read('LICENSE') + '\n' });
+      const texts = libs.map(([name, text]) => `### ${name}\n\n${text()}\n`).join('\n');
+      this.emitFile({ type: 'asset', fileName: 'THIRD_PARTY.txt',
+        source: `${read('THIRD_PARTY.md')}\n\n## Licence texts of the bundled libraries\n\n${texts}` });
+    },
+  };
+}
+
 const r = p => resolve(import.meta.dirname, p);
 export default defineConfig({
-  plugins: [lucideIcons()],
+  plugins: [lucideIcons(), licenceFiles()],
   build: {
     target: 'es2020',
     rollupOptions: {

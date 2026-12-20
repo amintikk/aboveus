@@ -44,6 +44,7 @@ const S = {
 const orient = new DeviceOrientation();
 orient.userOffset = store.calib;
 const planes = new AircraftFeed();
+planes.enabled = store.layers.aircraft; // before any setLocation: a disabled layer must never send a request
 const worker = new Worker(new URL('./sats.worker.js', import.meta.url), { type: 'module' });
 
 // ---------- location ----------
@@ -58,9 +59,12 @@ function setLocation(lat, lon, h, source, acc) {
 if (store.manualLoc) setLocation(store.manualLoc.lat, store.manualLoc.lon, 0, 'manual');
 else setLocation(S.lat, S.lon, 0, 'default');
 
+let geoWatch = null;
+function stopGeolocation() { if (geoWatch != null) { navigator.geolocation.clearWatch(geoWatch); geoWatch = null; } }
 function startGeolocation() {
-  if (!('geolocation' in navigator) || store.manualLoc) return;
-  navigator.geolocation.watchPosition(p => {
+  if (!('geolocation' in navigator) || store.manualLoc || geoWatch != null) return;
+  geoWatch = navigator.geolocation.watchPosition(p => {
+    if (store.manualLoc) { stopGeolocation(); return; } // a manual location always wins
     const c = p.coords;
     const moved = S.loc !== 'gps' || Math.abs(c.latitude - S.lat) > 0.001 || Math.abs(c.longitude - S.lon) > 0.001;
     if (moved) setLocation(c.latitude, c.longitude, c.altitude || 0, 'gps', c.accuracy);
@@ -842,6 +846,7 @@ canvas.addEventListener('pointermove', e => {
     return;
   }
   if (S.mode !== 'ar' && pointers.size === 1) {
+    if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) >= 8) S.framed = null; // a real drag: the user owns the view now
     S.yaw = (S.yaw - dx / S.f / D2R + 360) % 360;
     S.pitch = clamp(S.pitch + dy / S.f / D2R, -85, 89.5);
   }
@@ -869,7 +874,7 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'ArrowDown') S.pitch = clamp(S.pitch - step, -85, 89.5);
   else if (e.key === '+' || e.key === '=') S.fov = clamp(S.fov / 1.2, 8, 110);
   else if (e.key === '-') S.fov = clamp(S.fov * 1.2, 8, 110);
-  else if (e.key === 'Escape') { closePanels(); select(null); }
+  else if (e.key === 'Escape') { closePanels(); closeSheet(); }
   else if (e.key === '/') { e.preventDefault(); openPanel('search'); }
 });
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -883,12 +888,13 @@ function tap(x, y) {
     if (score < bestScore) { bestScore = score; best = p; }
   }
   if (best) select(best.obj);
-  else { select(null); closePanels(); }
+  else { closeSheet(); closePanels(); }
 }
 
 // ---------- detail sheet ----------
 const sheet = $('#sheet'), sheetBody = $('#sheetBody');
 function select(obj) {
+  if (S.framed !== obj) S.framed = null;
   S.selected = obj;
   S.target = null;
   S.satTrack = null;
@@ -907,7 +913,9 @@ function select(obj) {
   track('open_object', { object_kind: obj.kind });
 }
 // closing the sheet re-centres the object it showed (manual mode), since the sheet had pushed it aside
-$('#sheetClose').addEventListener('click', () => { const o = S.selected; select(null); if (o) lookAt(o); });
+// Closing the sheet re-centres the object only if lookAt had shifted the view for it and the user has not moved since.
+function closeSheet() { const o = S.framed; S.framed = null; select(null); if (o) lookAt(o); }
+$('#sheetClose').addEventListener('click', closeSheet);
 
 function calibrateOn(obj) {
   const v = vecOf(obj);
@@ -934,6 +942,7 @@ function lookAt(obj) {
     else dy = ((S.tapeTop || 0) + 40 + (S.dockTop || S.H) - sheet.offsetHeight) / 2 - S.cy;
   }
   const fz = S.f || 500;
+  S.framed = dx || dy ? obj : null; // the view was shifted to clear the sheet
   S.anim = { yaw: (az - Math.atan(dx / fz) / D2R + 360) % 360, pitch: clamp(alt + Math.atan(dy / fz) / D2R, -20, 89) };
 }
 function animateTo(dt) {
@@ -967,7 +976,6 @@ document.querySelectorAll('#panel-layers input[type=checkbox]').forEach(cb => {
     if (cb.name === 'aircraft') { planes.enabled = cb.checked; if (cb.checked) planes.start(); else planes.stop(); }
   });
 });
-planes.enabled = store.layers.aircraft;
 
 // Settings
 function syncSettings() {
@@ -988,7 +996,7 @@ $('#locForm').addEventListener('submit', e => {
   e.preventDefault();
   const lat = parseFloat($('#lat').value.replace(',', '.')), lon = parseFloat($('#lon').value.replace(',', '.'));
   if (!(Math.abs(lat) <= 90) || !(Math.abs(lon) <= 180)) { toast('Coordenadas no válidas'); return; }
-  store.manualLoc = { lat, lon }; save();
+  store.manualLoc = { lat, lon }; save(); stopGeolocation();
   setLocation(lat, lon, 0, 'manual'); syncSettings(); toast('Ubicación guardada');
 });
 $('#useGps').addEventListener('click', () => { store.manualLoc = null; save(); syncSettings(); startGeolocation(); toast('Usando la ubicación del dispositivo'); });
@@ -1015,19 +1023,26 @@ function renderSearch(q) {
   let items = searchIndex();
   if (nq) items = items.filter(it => norm(it.name).includes(nq) || (it.alt && norm(it.alt).includes(nq)));
   else items = items.filter(it => it.rank < 1.2);
-  // aircraft in range, by callsign or registration (positions change, so they are not indexed)
+  if (store.aboveOnly) items = items.filter(it => { const v = vecOf(it.obj); return v && v[2] > -0.005; });
+  // aircraft in range, by callsign or registration (positions change, so they are not indexed).
+  // Only the first few matches ask for their route, so a short query does not fan out requests.
   const pendingRoutes = [];
   if (nq.length >= 2 && store.layers.aircraft) {
+    let asked = 0;
     for (const p of planes.positions()) {
       const a = p.a, cs = a.flight || a.reg || a.hex.toUpperCase();
       if (!norm(cs).includes(nq) && !(a.reg && norm(a.reg).includes(nq))) continue;
-      const rt = a.flight ? routeIfReady(a.flight) : null;
-      if (rt === undefined) pendingRoutes.push(getRoute(a.flight));
+      if (store.aboveOnly) { const v = vecOf({ kind: 'plane', a }); if (!v || v[2] <= -0.005) continue; }
+      let rt = null;
+      if (a.flight && asked < 6) {
+        asked++;
+        rt = routeIfReady(a.flight);
+        if (rt === undefined) pendingRoutes.push(getRoute(a.flight));
+      }
       const kind = rt && checkRoute(rt, a) ? `Avión, de ${rt.origin.city} a ${rt.destination.city}` : `Avión${a.type ? ' ' + a.type : ''}`;
       items.push({ name: cs, kind, obj: { kind: 'plane', a }, rank: 0.5 });
     }
   }
-  if (store.aboveOnly) items = items.filter(it => { const v = vecOf(it.obj); return v && v[2] > -0.005; });
   const score = it => it.rank - (nq && norm(it.name).startsWith(nq) ? 3 : 0);
   items.sort((a, b) => score(a) - score(b)).slice(0, 40).forEach(it => {
     const v = vecOf(it.obj), alt = v ? azAltFromEnu(v).alt : null;

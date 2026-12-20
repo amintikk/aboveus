@@ -78,34 +78,34 @@
       <li>Datos: dirección IP, fecha y hora, dirección pedida (que en la búsqueda de aviones incluye tu posición redondeada), navegador y página de procedencia.</li>
       <li>Finalidad: servir la web, protegerla de abusos y resolver errores.</li>
       <li>Base legal: interés legítimo en que el servicio funcione y sea seguro (art. 6.1.f RGPD).</li>
-      <li>Destinatarios: el servidor está alojado en Oracle Cloud Infrastructure, en su región de Madrid, y Cloudflare actúa como intermediario de red y protección. Ambos tratan los datos como encargados del tratamiento.</li>
+      <li>Destinatarios: el servidor está alojado en Oracle Cloud Infrastructure, en su región de Madrid, y Cloudflare actúa como intermediario de red y protección. Ambos tratan los datos como encargados del tratamiento. Cloudflare puede tratarlos fuera del Espacio Económico Europeo; para las transferencias a Estados Unidos está adherida al Marco de Privacidad de Datos UE-EE. UU., declarado adecuado por la Comisión Europea, y para el resto aplica cláusulas contractuales tipo.</li>
       <li>Conservación: los registros de acceso se rotan cada semana y se borran a las cinco semanas; los de errores, a las once semanas como máximo. No se usan para identificarte.</li>
     </ul>
 
-    <p><strong>Aviones cercanos.</strong> Para mostrarte los aviones, la aplicación envía a nuestro servidor tu posición redondeada a una décima de grado (unos 10 km). El servidor la reenvía a adsb.lol, o a adsb.fi si no responde, y devuelve los vuelos de la zona.</p>
+    <p><strong>Aviones cercanos.</strong> Mientras la capa de aviones está activada, la aplicación envía a nuestro servidor la posición que usa para el cielo redondeada a una décima de grado (unos 10 km): la de tu dispositivo, la que hayas fijado a mano en Ajustes o, si no hay ninguna, la de Madrid. El servidor la reenvía a adsb.lol, o a adsb.fi si no responde, y devuelve los vuelos de la zona.</p>
     <ul>
       <li>Finalidad: mostrarte los aviones que tienes encima.</li>
-      <li>Base legal: interés legítimo en prestarte la función que usas (art. 6.1.f RGPD). Puedes desactivar la capa de aviones y no se enviará nada.</li>
+      <li>Base legal: interés legítimo en prestarte la función que usas (art. 6.1.f RGPD). Si desactivas la capa de aviones en Capas, la posición deja de enviarse.</li>
       <li>Destinatarios: adsb.lol y adsb.fi reciben la posición redondeada desde nuestro servidor, sin tu IP ni ningún otro dato tuyo.</li>
       <li>Conservación: la respuesta se guarda en la caché del servidor asociada solo a esa zona, sin tu IP, y se borra tras 48 horas sin uso. La petición queda además en los registros descritos arriba.</li>
     </ul>
 
-    <p><strong>Rutas de vuelo.</strong> Para indicar el origen y el destino de un avión, nuestro servidor consulta en adsbdb.com su indicativo de vuelo. No se envía ningún dato tuyo, y adsbdb.com no recibe tu IP. Las órbitas de los satélites se descargan de CelesTrak de la misma forma, sin datos tuyos.</p>
+    <p><strong>Rutas de vuelo.</strong> Para indicar el origen y el destino de un avión, nuestro servidor consulta en adsbdb.com su indicativo de vuelo cuando apuntas al avión, lo buscas o abres su ficha. Solo se envía el indicativo, que identifica el vuelo y no a ti, y adsbdb.com no recibe tu IP. Las órbitas de los satélites se descargan de CelesTrak de la misma forma, sin datos tuyos.</p>
 
     <p><strong>Fichas de Wikipedia.</strong> Al abrir la ficha de un objeto, tu navegador pide directamente a Wikipedia (es.wikipedia.org) su resumen y a Wikimedia (upload.wikimedia.org) su imagen.</p>
     <ul>
       <li>Datos: Wikimedia recibe tu IP, tu navegador y el nombre del objeto consultado, pero no tu ubicación.</li>
       <li>Finalidad y base legal: mostrarte la información que pides, por interés legítimo (art. 6.1.f RGPD).</li>
-      <li>Destinatario: la Fundación Wikimedia, con sede en Estados Unidos, que trata esos datos como responsable independiente según su <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy/es" rel="noopener">política de privacidad</a>.</li>
+      <li>Destinatario: la Fundación Wikimedia, con sede en Estados Unidos, que trata esos datos como responsable independiente según su <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy/es" rel="noopener">política de privacidad</a>. Tu navegador se conecta directamente con sus servidores, que pueden estar en Estados Unidos; para cualquier cuestión sobre esos datos, dirígete a la Fundación Wikimedia.</li>
     </ul>
 
     <p><strong>Estadísticas de uso, solo con tu consentimiento.</strong> Si aceptas las cookies de analítica, usamos Google Analytics 4 para saber cuántas personas usan AboveUs y qué partes.</p>
     <ul>
-      <li>Datos: un identificador aleatorio guardado en una cookie, las páginas que visitas, el tipo de dispositivo y navegador, una ubicación aproximada (país o ciudad) que Google deduce de tu IP, y acciones como empezar con cámara o sin ella, el tipo de objeto que abres, si usas el buscador o si se calibra la brújula. Nunca enviamos tu ubicación, coordenadas, búsquedas ni textos que escribas. Según Google, Analytics 4 no almacena las direcciones IP.</li>
+      <li>Datos: un identificador aleatorio guardado en una cookie, las páginas que visitas (solo su dirección, sin parámetros), el dominio de la web de procedencia, el tipo de dispositivo y navegador, una ubicación aproximada (país o ciudad) que Google deduce de tu IP, y acciones como empezar con cámara o sin ella, el tipo de objeto que abres, si usas el buscador o si se calibra la brújula. Los eventos que enviamos no incluyen tu ubicación, coordenadas, búsquedas ni textos que escribas. Según Google, Analytics 4 no almacena las direcciones IP.</li>
       <li>Base legal: tu consentimiento (art. 6.1.a RGPD y art. 22.2 LSSI), que puedes retirar en cualquier momento desde «Preferencias de cookies».</li>
       <li>Destinatario: Google Ireland Limited, como encargado del tratamiento. Hemos desactivado las señales de Google y la personalización de anuncios.</li>
       <li>Transferencias internacionales: Google LLC, en Estados Unidos, puede acceder a los datos. Está adherida al Marco de Privacidad de Datos UE-EE. UU., declarado adecuado por la Comisión Europea.</li>
-      <li>Conservación: 14 meses. Las cookies duran un año desde tu última visita. Detalles en la <a href="/cookies/">política de cookies</a>.</li>
+      <li>Conservación: 14 meses desde tu última actividad, porque el plazo del identificador vuelve a empezar cada vez que usas AboveUs. Las cookies duran un año desde tu última visita. Detalles en la <a href="/cookies/">política de cookies</a>.</li>
     </ul>
 
     <p><strong>Si nos escribes.</strong> Usaremos tu dirección de correo y tu mensaje solo para responderte, por tu consentimiento al escribirnos, y no los guardaremos más tiempo del necesario para atender tu consulta.</p>

@@ -23,27 +23,37 @@ const CITY_ES = {
 };
 const city = ap => CITY_ES[ap.municipality] || ap.municipality || ap.name;
 
+const ready = new Map(); // callsign -> route|null, once the answer is in
+
 export function getRoute(callsign) {
   const cs = (callsign || '').trim().toUpperCase();
   if (!/^[A-Z0-9]{3,8}$/.test(cs)) return Promise.resolve(null);
   if (!cache.has(cs)) {
-    cache.set(cs, fetch(`/api/route/${cs}`).then(r => r.ok ? r.json() : null).then(j => {
+    const p = fetch(`/api/route/${cs}`).then(r => {
+      if (r.status === 404) return null; // no route known: a final answer
+      if (!r.ok) throw new Error(`route ${r.status}`); // rate limit or upstream error: retry later
+      return r.json();
+    }).then(j => {
       const fr = j?.response?.flightroute;
       if (!fr?.origin || !fr?.destination) return null;
       const ap = a => ({ city: city(a), iata: a.iata_code || a.icao_code, name: a.name, lat: a.latitude, lon: a.longitude });
       return { airline: fr.airline?.name || null, origin: ap(fr.origin), destination: ap(fr.destination) };
-    }).catch(() => { cache.delete(cs); return null; }));
+    }).then(rt => { ready.set(cs, rt); return rt; }, () => {
+      // transient failure: no route for now, and forget it after a minute so a later look can ask again
+      ready.set(cs, null);
+      setTimeout(() => { if (cache.get(cs) === p) { cache.delete(cs); ready.delete(cs); } }, 60000);
+      return null;
+    });
+    cache.set(cs, p);
   }
   return cache.get(cs);
 }
 
-// Synchronous peek for the draw loop: the route if it already arrived, else undefined.
-const ready = new Map();
+// Synchronous peek for the draw loop: the route (or null) if the answer already arrived, else undefined.
 export function routeIfReady(callsign) {
   const cs = (callsign || '').trim().toUpperCase();
   if (ready.has(cs)) return ready.get(cs);
-  if (cache.has(cs)) return undefined;
-  getRoute(cs).then(r => ready.set(cs, r));
+  if (!cache.has(cs)) getRoute(cs);
   return undefined;
 }
 

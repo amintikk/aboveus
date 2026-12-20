@@ -1,27 +1,44 @@
 // Consent for Google Analytics 4 (LSSI art. 22.2). Nothing from Google loads and no cookie is set
 // until the visitor accepts. The decision is kept in localStorage with its date and the policy
-// version, so it is asked again when the policy changes or after 12 months.
+// version, so it is asked again when the policy changes or after 12 months. Every tab re-reads it
+// (storage, pageshow, visibilitychange and before each event), so withdrawing in one tab stops all.
 // Google Consent Mode v2: everything denied by default; accepting grants only analytics_storage.
+// Analytics only exists on the official host: copies on other hosts (localhost, self-hosting) get none.
 import './consent.css';
 
 const GA_ID = 'G-6NXF4P0XMW';
+const HOST = 'aboveus.aminox.dev';
+const ENABLED = location.hostname === HOST;
 const KEY = 'aboveus-consent';
-// Raise when the cookie policy changes in a way that needs a new decision.
+// Policy version (documented in /cookies/). Raise it when the cookie policy changes: everyone is asked again.
 const VERSION = 1;
 const MAX_AGE = 365 * 24 * 3600 * 1000;
-// No Google signals or ad personalisation; _ga cookies last one year (as stated in /cookies/).
-const CONFIG = { allow_google_signals: false, allow_ad_personalization_signals: false, cookie_expires: 365 * 24 * 3600 };
+// Our own cookies: aboveus_ga and aboveus_ga_<id>, on aboveus.aminox.dev only, never on .aminox.dev.
+const PREFIX = 'aboveus';
+const COOKIE_NAMES = [`${PREFIX}_ga`, `${PREFIX}_ga_${GA_ID.slice(2)}`];
+// Only origin and path reach Google: no query string, no hash.
+const PAGE = location.origin + location.pathname;
+let referrer;
+try { referrer = document.referrer ? new URL(document.referrer).origin : undefined; } catch { referrer = undefined; }
+const PAGE_FIELDS = { page_location: PAGE, ...(referrer && { page_referrer: referrer }) };
+// gtag.js only honours the cookie fields through 'set' (in 'config' they were ignored when tested), so both carry them.
+const COOKIE_FIELDS = { cookie_domain: HOST, cookie_prefix: PREFIX, cookie_expires: 365 * 24 * 3600, cookie_flags: 'SameSite=Lax;Secure' };
+const CONFIG = { allow_google_signals: false, allow_ad_personalization_signals: false, ...COOKIE_FIELDS, ...PAGE_FIELDS };
 
 let loaded = false;
 let granted = false;
 let banner = null;
+// Set when a decision could not be saved: analytics stays off until the page is closed.
+let blocked = false;
 
-/** Stored decision: true (accepted), false (rejected) or null (not asked, expired or outdated). */
+/** Stored decision: true (accepted), false (rejected) or null (not asked, expired, outdated or invalid). */
 function read() {
+  if (blocked) return false;
   try {
     const r = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (!r || r.v !== VERSION || typeof r.analytics !== 'boolean') return null;
-    if (!(Date.now() - r.ts < MAX_AGE)) return null;
+    const age = Date.now() - r.ts;
+    if (!Number.isFinite(r.ts) || age < 0 || age >= MAX_AGE) return null;
     return r.analytics;
   } catch {
     return null;
@@ -31,8 +48,10 @@ function read() {
 function store(analytics) {
   try {
     localStorage.setItem(KEY, JSON.stringify({ v: VERSION, analytics, ts: Date.now() }));
+    return true;
   } catch {
-    /* storage blocked: the banner will ask again on the next visit */
+    try { localStorage.removeItem(KEY); } catch { /* nothing else to do */ }
+    return false;
   }
 }
 
@@ -43,6 +62,7 @@ function gtag() {
 }
 
 function enable() {
+  if (!ENABLED || blocked) return;
   granted = true;
   window[`ga-disable-${GA_ID}`] = false;
   if (loaded) {
@@ -57,6 +77,7 @@ function enable() {
     ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied',
   });
   gtag('set', 'ads_data_redaction', true);
+  gtag('set', { ...COOKIE_FIELDS, ...PAGE_FIELDS });
   gtag('consent', 'update', { analytics_storage: 'granted' });
   gtag('js', new Date());
   gtag('config', GA_ID, CONFIG);
@@ -72,34 +93,54 @@ function disable() {
     window[`ga-disable-${GA_ID}`] = true;
     gtag('consent', 'update', { analytics_storage: 'denied' });
   }
-  clearGaCookies();
+  clearOwnCookies();
 }
 
-// _ga and _ga_<container> may live on the host or on any parent domain (aboveus.aminox.dev, .aminox.dev).
-function clearGaCookies() {
-  const parts = location.hostname.split('.');
-  const domains = [''];
-  for (let i = 0; i < parts.length - 1; i++) {
-    const d = parts.slice(i).join('.');
-    domains.push(d, `.${d}`);
-  }
-  for (const c of document.cookie.split(';')) {
-    const name = c.split('=')[0].trim();
-    if (!name.startsWith('_ga')) continue;
-    for (const d of domains) document.cookie = `${name}=; Max-Age=0; path=/${d ? `; domain=${d}` : ''}`;
+// Deletes only our own cookies, never the _ga cookies of other sites under aminox.dev.
+function clearOwnCookies() {
+  try {
+    for (const c of document.cookie.split(';')) {
+      const name = c.split('=')[0].trim();
+      if (!COOKIE_NAMES.includes(name)) continue;
+      for (const d of ['', HOST, `.${HOST}`]) document.cookie = `${name}=; Max-Age=0; path=/${d ? `; domain=${d}` : ''}`;
+    }
+  } catch {
+    /* cookies blocked: there is nothing to delete */
   }
 }
 
-/** Send a GA4 event. Does nothing without consent. Never pass location, coordinates or free text. */
+/** Bring this tab in line with the stored decision (it may have changed in another tab). */
+function sync() {
+  if (!ENABLED) return;
+  const c = read();
+  if (c === true) { if (!granted) enable(); }
+  else if (granted || loaded) disable();
+  if (banner && c !== null && !banner.dataset.pending) hide();
+}
+
+/** Send a GA4 event. Does nothing without a valid stored consent. Never pass location, coordinates or free text. */
 export function track(name, params = {}) {
-  if (granted && loaded) gtag('event', name, params);
+  if (!ENABLED) return;
+  if (read() !== true) { if (granted) disable(); return; }
+  if (!granted) enable();
+  gtag('event', name, params);
 }
 
-function decide(analytics) {
-  store(analytics);
-  if (analytics) enable();
-  else disable();
-  hide();
+function decide(el, analytics) {
+  const saved = store(analytics);
+  if (saved && analytics) { enable(); hide(); return; }
+  disable();
+  if (saved) { hide(); return; }
+  // Not saved: never act on an older acceptance; tell the user and keep measuring off for this visit.
+  blocked = true;
+  el.dataset.pending = '1';
+  el.querySelector('.consent-actions').remove();
+  const p = document.createElement('p');
+  p.className = 'consent-now';
+  p.setAttribute('role', 'status');
+  p.textContent = 'No hemos podido guardar tu elección en este navegador. No mediremos nada durante esta visita.';
+  el.append(p);
+  setTimeout(hide, 6000);
 }
 
 function hide() {
@@ -112,7 +153,7 @@ function hide() {
 
 /** Show the consent banner, also to change a previous decision. */
 export function openConsent() {
-  if (banner) return;
+  if (!ENABLED || banner) return;
   const el = document.createElement('section');
   el.className = 'consent';
   el.setAttribute('role', 'region');
@@ -120,11 +161,11 @@ export function openConsent() {
   const cur = read();
   const now = cur === null ? '' : `<p class="consent-now">Ahora mismo la medición está ${cur ? 'activada' : 'desactivada'}.</p>`;
   el.innerHTML = `<h2 id="consent-t">¿Nos dejas medir las visitas?</h2>
-<p>Con tu permiso, Google Analytics nos dirá cuántas personas usan AboveUs y qué partes. No le enviamos tu ubicación ni la imagen de la cámara. Si lo rechazas, no se instala ninguna cookie. <a href="/cookies/">Política de cookies</a></p>${now}
+<p>Con tu permiso usaremos Google Analytics, que guarda cookies de Google en tu navegador, para saber cuántas personas usan AboveUs y qué partes. No le enviamos tu ubicación ni la imagen de la cámara. Si lo rechazas, no se instala ninguna cookie. <a href="/cookies/">Política de cookies</a></p>${now}
 <div class="consent-actions"><button type="button" data-consent="no">Rechazar</button><button type="button" data-consent="yes">Aceptar</button></div>`;
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-consent]');
-    if (b) decide(b.dataset.consent === 'yes');
+    if (b) decide(el, b.dataset.consent === 'yes');
   });
   document.body.append(el);
   banner = el;
@@ -136,11 +177,20 @@ export function openConsent() {
  * the banner waits until it gets the `hidden` attribute.
  */
 export function initConsent({ after } = {}) {
+  if (!ENABLED) {
+    // No analytics here, so there is nothing to choose: hide the "Preferencias de cookies" controls.
+    for (const b of document.querySelectorAll('[data-consent-open]')) b.hidden = true;
+    return;
+  }
   const c = read();
   if (c === true) enable();
+  else clearOwnCookies();
   document.addEventListener('click', e => {
     if (e.target.closest('[data-consent-open]')) openConsent();
   });
+  addEventListener('storage', e => { if (e.key === KEY || e.key === null) sync(); });
+  addEventListener('pageshow', sync);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
   if (c !== null) return;
   const ask = () => setTimeout(() => { if (read() === null) openConsent(); }, 600);
   if (after && !after.hidden) {

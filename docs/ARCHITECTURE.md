@@ -204,8 +204,8 @@ vectors, gives its ENU direction and range.
 ### Propagation and the stride layout
 
 Every second, `tick()` propagates each enabled satellite with SGP4/SDP4 at `t0 = now` and at
-`t1 = now + 2 s`. Satellites more than slightly below the horizon (Up component below -0.05) are
-skipped. The result is a flat `Float32Array` with 11 numbers per visible satellite:
+`t1 = now + 2 s`. Satellites more than slightly below the horizon (Up component below -0.05, about
+2.9 degrees) are skipped; those just below it are kept so they appear as soon as they rise. The result is a flat `Float32Array` with 11 numbers per visible satellite:
 
 | Offset | Content |
 |---|---|
@@ -220,7 +220,8 @@ skipped. The result is a flat `Float32Array` with 11 numbers per visible satelli
 The buffer is posted as a transferable, so no copy is made. On the main thread each frame computes
 `f = (now - t0) / 2000` and linearly interpolates between the two vectors, then renormalises. Since a
 new buffer arrives every second, `f` normally stays between 0 and 0.5, and the motion is smooth at
-the display's frame rate while SGP4 runs only once per second per satellite.
+the display's frame rate while SGP4 runs at most twice per second per satellite (at `t0` and
+`t0 + 2 s`; once for satellites skipped below the horizon).
 
 ### Sunlit test
 
@@ -233,8 +234,10 @@ shadow are drawn at 45% opacity.
 When a satellite is selected, the worker computes its path for 6 minutes either side of now, one
 point every 15 seconds, and searches up to 4 passes in the next 36 hours. The time step is 20 seconds,
 or 5 minutes for orbits longer than 200 minutes (navigation satellites). A pass is reported when its
-maximum elevation reaches 10 degrees; it is marked visible if the satellite is sunlit at any sampled
-point above the horizon.
+maximum elevation reaches 10 degrees. The worker flags a pass as lit if the satellite is sunlit at
+any sampled point above the horizon; the sheet (`info.js`) only calls it visible if it is lit **and**
+the Sun is more than 6 degrees below the horizon at the moment of maximum elevation, since a sunlit
+satellite cannot be seen against a bright sky.
 
 ## Aircraft
 
@@ -256,7 +259,8 @@ Between polls, `positions(now)` dead-reckons every aircraft from its last positi
 - Height plus vertical rate (feet per minute) times `dt`.
 - Position to WGS84 ECEF, minus the observer, projected onto ENU.
 
-Aircraft more than 300 km away or with an Up component below -0.02 are discarded. On screen the
+Aircraft more than 300 km away or with an Up component below -0.02 (about 1.15 degrees below the
+horizon) are discarded. On screen the
 plane icon is rotated towards the projection of a point 2 km ahead along its track, so it points
 where the aircraft is actually going in the camera view.
 
@@ -285,8 +289,9 @@ does not, the sheet says that the registered route does not match the current po
 Phone compasses are often off by several degrees and browsers do not report the camera's field of
 view. `autocal.js` corrects both from the camera image. It runs at most every 90 ms, on a greyscale
 frame scaled to **160 px wide** (luma = 0.299 R + 0.587 G + 0.114 B), and only in AR mode with a
-camera, auto-calibration enabled, zoom at 1 and not indoors. It uses the unsmoothed view `S.Vraw`
-and the uncalibrated focal length.
+camera. The calibrations described below also require auto-calibration to be enabled, zoom at 1
+and the phone not to be indoors; [indoor detection](#indoor-detection) runs on every analysed frame
+regardless. It uses the unsmoothed view `S.Vraw` and the uncalibrated focal length.
 
 ### Field of view from optical flow
 
@@ -367,7 +372,8 @@ into a 1D vote that is cheap and hard to fool with a few spurious points.
 
 Indoors the camera cannot see the sky, nearby steel and electronics deflect the compass, and
 calibrating would learn wrong values. `scene()` decides whether the phone is under a roof. It runs on
-every analysed frame, even with auto-calibration off, and only votes when the camera points more
+every analysed frame in AR mode with a camera, even with auto-calibration off (in that case there is
+no calibration to pause, but the notice is still shown), and only votes when the camera points more
 than **35 degrees** above the horizon, where outdoors there should be nothing but sky.
 
 - **With live exposure data** (some Android browsers expose `exposureTime` and `iso` through the
@@ -379,10 +385,13 @@ than **35 degrees** above the horizon, where outdoors there should be nothing bu
 - **Without it** (iOS, most browsers): at night, mean luma above 105 votes indoors (a lit ceiling)
   and below 70 outdoors. By day, a clearly blue frame (blue at least 12 above red and above 90)
   votes outdoors.
-- **Hysteresis.** A score is clamped to -2 .. 3; each frame adds or subtracts the elapsed time for an
-  indoor or outdoor vote, or decays by a tenth of it when there is no vote. The indoor state turns on
-  at 2.5 and off at 0.5, so it takes 2.5 seconds of evidence to switch on and 2 seconds to switch
-  off. Turning on clears all calibration samples and shows a notice.
+- **Hysteresis.** An accumulator, in seconds, is clamped to -2 .. 3. Each analysed frame adds the
+  elapsed time (at most 0.5 s) for an indoor vote, subtracts it for an outdoor vote, and subtracts a
+  tenth of it when there is no vote. The indoor state turns on when the accumulator reaches 2.5 and
+  off when it falls to 0.5. Starting from 0, switching on takes 2.5 seconds of indoor evidence; after
+  a long run of outdoor evidence (accumulator at -2) it takes up to about 4.5 seconds. Switching off
+  takes 2 to 2.5 seconds of outdoor evidence (from 2.5, or from the cap of 3). Turning on clears all
+  calibration samples and shows a notice.
 
 ## Rendering pipeline
 
@@ -406,8 +415,9 @@ Choices that keep it fast on phones:
 - **Precomputed data.** Star colours (from B-V) are computed once; directions are typed arrays;
   the J2000 to ENU transform is one matrix shared by all objects for a second.
 - **Label occupancy grid.** Labels reserve cells of a 24 px grid; a label that would overlap one
-  already drawn is skipped. Priority comes from drawing order and the `force` flag used for the Sun,
-  Moon, planets, aircraft and space stations.
+  already drawn is skipped. Priority comes from drawing order. Labels drawn with the `force` flag
+  (Sun, Moon, planets, aircraft and space stations) are always drawn and reserve their cells, so they
+  can overlap each other or labels drawn before them.
 - **Worker for satellites** and transferable buffers, as described above.
 - **Almost no per-frame DOM work.** The only element touched every frame is the aim label, moved
   with a CSS transform; its text is rewritten at most every 500 ms.
@@ -443,13 +453,16 @@ Every drawn object pushes a pick record (`x`, `y`, radius, priority, object) int
    [d3-celestial](https://github.com/ofrohn/d3-celestial/tree/master/data). It writes stars as
    compact arrays `[ra, dec, mag, B-V, HIP]` sorted by magnitude (5044 stars to magnitude 6), a
    name table by HIP number (proper name, Spanish name, Bayer and Flamsteed designations), 89
-   constellations with Spanish and Latin names, genitive, label anchor and line segments, and the 110
-   Messier objects with Spanish common names and types.
+   constellation records for the 88 IAU constellations (Serpens appears twice, as Serpens Caput and
+   Serpens Cauda) with Spanish and Latin names, genitive, label anchor and line segments, and the 110
+   Messier objects with their type in Spanish; 31 of them have a common name (Spanish where one is
+   in use).
 2. `scripts/wiki_titles.py` adds Spanish Wikipedia titles (field `w`) and only accepts a title if
    its Wikidata item really is that object: the Hipparcos number in the catalogue codes (P528), or
-   celestial coordinates within 0.5 degrees of the star (for articles about a whole system), the
-   Messier code for deep-sky objects, and instance of constellation (Q8928) for constellations. This
-   avoids showing the summary of a homonymous film, ship or person.
+   celestial coordinates within 0.5 degrees of the star (for articles about a whole system), and the
+   Messier code for deep-sky objects. For constellations, a title ending in "(constelación)" is
+   accepted as it is (the disambiguated title is specific enough); other titles must be an instance
+   of constellation (Q8928). This avoids showing the summary of a homonymous film, ship or person.
 
 `npm run catalog` runs the first script with the default input directory `celestial`.
 
@@ -461,13 +474,15 @@ propagation, calibration and rendering happen in the browser.
 | What leaves the device | Where | Why |
 |---|---|---|
 | Position rounded to 0.1 degree (about 10 km) | Own server, then adsb.lol or adsb.fi | Aircraft near you |
-| Callsign of an aircraft you look at | Own server, then adsbdb | Its route |
+| Callsign of an aircraft you aim at, open, or that appears in a search result | Own server, then adsbdb | Its route |
 | Name of the TLE group | Own server, then CelesTrak (cached) | Satellite orbits, same for every user |
 | Title of an object whose sheet you open | es.wikipedia.org directly, images from upload.wikimedia.org | Summary and picture |
 | Only after accepting analytics cookies: page views and a few coarse events | Google Analytics 4, directly from the browser | Usage statistics |
 
-- The third-party APIs behind the proxies never see the visitor's IP address, and the proxies strip
-  cookies in both directions.
+- The proxies do not forward any client request header upstream (`proxy_pass_request_headers
+  off`): no IP address, `X-Forwarded-For`, `CF-Connecting-IP`, `Referer` or cookies. They send only
+  an explicit `Host`, `User-Agent` and `Accept`, and drop `Set-Cookie` from the responses. CelesTrak,
+  adsb.lol, adsb.fi and adsbdb therefore see the server, never the visitor.
 - Settings (layers, calibration, field of view, manual location) live in `localStorage` under the
   key `aboveus`.
 - Wikipedia images are requested with `referrerPolicy = "no-referrer"`.
@@ -508,8 +523,8 @@ The tests are plain Node scripts that render synthetic camera frames and feed th
   correction when the compass is right, and indoor detection at night (no exposure data) and by day
   (with exposure data). Takes a few seconds.
 - `node tests/autocal.test.mjs`: field of view recovery (true 70 degrees, assumed 60) from a
-  textured panorama, and compass correction from a synthetic Moon. Slower (tens of seconds to
-  minutes depending on the machine). Environment variables `FA`, `N`, `P` and `PA` change the
+  textured panorama over 120 simulated frames of 100 ms (12 s), and compass correction from a
+  synthetic Moon. Slower: from about 40 seconds to a couple of minutes depending on the machine. Environment variables `FA`, `N`, `P` and `PA` change the
   assumed field of view, number of frames, pitch and pitch amplitude.
 
-Each check prints `OK` or `FAIL`.
+Each check prints `OK` or `FAIL`, and a script exits with code 1 if any of its checks fails.

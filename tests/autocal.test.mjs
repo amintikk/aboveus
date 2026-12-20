@@ -2,6 +2,9 @@
 // Run: node tests/autocal.test.mjs
 globalThis.document = { createElement: () => ({ getContext: () => ({}) }) };
 const { AutoCal } = await import('../src/app/autocal.js');
+// Every check prints OK or FAIL as its last value; any FAIL makes the script exit with code 1.
+let failed = false;
+const check = (...parts) => { console.log(...parts); if (parts.at(-1) !== 'OK') failed = true; };
 const D2R = Math.PI / 180;
 
 function view(yawDeg, pitchDeg) {
@@ -55,7 +58,7 @@ for (let i = 0; i < Number(process.env.N || 120); i++) {
     fovFromF: f => 2 * Math.atan((Math.max(vw, vh) / 2) / (f / scale)) / D2R,
     onFov: (deg, f1) => { if (first == null) first = deg; fovAssumed = f1 ? deg : fovAssumed + (deg - fovAssumed) * 0.3; got = fovAssumed; }, onHeading: () => {} });
 }
-console.log(`FOV true 70°, assumed ${process.env.FA || 60}° -> first ${first && first.toFixed(2)}, after 40 s`, got && got.toFixed(2), got && Math.abs(got - 70) < 1 ? 'OK' : 'FAIL');
+check(`FOV true 70°, assumed ${process.env.FA || 60}° -> first ${first && first.toFixed(2)}, after ${Number(process.env.N || 120) / 10} s (${process.env.N || 120} frames of 100 ms)`, got && got.toFixed(2), got && Math.abs(got - 70) < 1 ? 'OK' : 'FAIL');
 
 // 2) Heading: compass off by 4°, Moon in view
 const moon = { id: 'Moon', es: 'Luna', az: 150, alt: 30 };
@@ -70,4 +73,6 @@ for (let i = 0; i < 20 && corr == null; i++) {
   cal2.step({ now: i * 100, V: view(trueYaw - 4, 28), f: fOf(70), ...scr, scale, bodies: [moon], project, calibrate: true, alt: 28, sunAlt: 10,
     fovFromF: () => 70, onFov: () => {}, onHeading: (d) => { corr = d; } });
 }
-console.log('Heading error -4° (model az = true - 4) -> correction', corr && corr.toFixed(2), '(expected ≈ +3.2 = 80% of +4)', corr && Math.abs(corr - 3.2) < 0.6 ? 'OK' : 'FAIL');
+check('Heading error -4° (model az = true - 4) -> correction', corr && corr.toFixed(2), '(expected ≈ +3.2 = 80% of +4)', corr && Math.abs(corr - 3.2) < 0.6 ? 'OK' : 'FAIL');
+
+if (failed) process.exitCode = 1;

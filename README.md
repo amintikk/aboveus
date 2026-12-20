@@ -19,16 +19,16 @@ image in the browser. Free, with no ads, no accounts and nothing to install.
 - **Augmented reality in the browser.** Camera image plus device orientation; labels stay on their
   objects as you move the phone. Without a camera or sensors (for example on a desktop) the sky is
   drawn and you drag, scroll or use the arrow keys to look around.
-- **Sky catalogue.** 5044 stars down to magnitude 6 with their colours, 89 constellations with
-  their figures, the 110 Messier objects, and the Sun, Moon and planets with their next rise and set
-  times and the Moon's phase.
+- **Sky catalogue.** 5044 stars down to magnitude 6 with their colours, the 88 constellations with
+  their figures, the 110 Messier objects (31 of them with a common name), and the Sun, Moon and
+  planets with their next rise and set times and the Moon's phase.
 - **Satellites.** Space stations, bright satellites, Starlink and (optionally) navigation
   satellites, propagated with SGP4 every second. Each one shows whether it is in sunlight or in
   Earth's shadow, its height and speed, its path across the sky and its next passes over 10 degrees
   in the coming 36 hours.
 - **Live aircraft.** ADS-B positions extrapolated between updates, with type, altitude, speed and
   heading. The registered route of a flight is shown only if it matches the aircraft's actual
-  position and heading.
+  position and heading. Flights in range can be found in the search by callsign or registration.
 - **Automatic calibration.** The field of view is measured from image motion; the compass is
   corrected when the Moon, the Sun or a pattern of bright stars is in view; pointing the phone at a
   ceiling is detected and calibration pauses.
@@ -82,8 +82,12 @@ the items whose terms could not be verified are listed in [THIRD_PARTY.md](THIRD
   consent banner, and only record coarse usage events, never your location or what you search for.
 - Your precise location, the camera image and the sensor readings never leave the device.
 - To find nearby aircraft, the app sends a position **rounded to 0.1 degree** (about 10 km) to its own
-  server, which forwards it to adsb.lol. The callsign of an aircraft you open is sent the same way to
-  adsbdb. Upstream services never see your IP address.
+  server, which forwards it to adsb.lol (or adsb.fi as a fallback). When you aim at an aircraft, open
+  its sheet or it appears in a search result, its callsign is sent the same way to adsbdb to look up
+  the route.
+- The server's proxies do not forward any of your request headers to those services: no IP address,
+  `X-Forwarded-For`, `CF-Connecting-IP`, `Referer` or cookies. They send only their own `Host`,
+  `User-Agent` and `Accept`, so the upstream services see the server, not you.
 - Opening an object's sheet asks Spanish Wikipedia for that object's summary directly from your
   browser.
 - Settings are stored in your browser's `localStorage`.
@@ -177,7 +181,7 @@ node tests/stars.test.mjs     # star-pattern compass, indoor detection (a few se
 node tests/autocal.test.mjs   # field of view from image motion, compass from the Moon (slower, up to a couple of minutes)
 ```
 
-Each check prints `OK` or `FAIL`. Before opening a pull request, also run `npm run build`.
+Each check prints `OK` or `FAIL`, and the script exits with code 1 if any check fails. Before opening a pull request, also run `npm run build`.
 
 ## Project structure
 

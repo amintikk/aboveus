@@ -119,7 +119,7 @@
         <text x="26" y="84" fill="#a9b2c4" font-size="13">se quedan aquí, igual que todos los cálculos.</text>
         <path d="M80 106V174" stroke="#ffd58f" stroke-width="1.5" marker-end="url(#flujo-m)"/>
         <text x="94" y="128" fill="#eef1f7" font-size="13">Posición redondeada a 0,1°</text>
-        <text x="94" y="147" fill="#eef1f7" font-size="13">Indicativo del vuelo que abres</text>
+        <text x="94" y="147" fill="#eef1f7" font-size="13">Indicativo de un vuelo</text>
         <text x="94" y="166" fill="#eef1f7" font-size="13">Grupo de órbitas</text>
         <rect x="10" y="180" width="340" height="64" rx="10" fill="#0c1322" stroke="#ffffff" stroke-opacity=".25"/>
         <text x="26" y="206" fill="#eef1f7" font-size="15" font-weight="600">Servidor de AboveUs</text>
@@ -139,7 +139,7 @@
           <text x="298" y="342" fill="#a9b2c4" font-size="12">rutas</text>
         </g>
       </svg>
-      <figcaption>Los servicios de datos nunca ven tu dirección IP: solo ven al servidor. La única consulta directa desde tu navegador es a Wikipedia, cuando abres la ficha de un objeto.</figcaption>
+      <figcaption>El servidor no reenvía a esos servicios ninguna cabecera de tu petición, ni tu dirección IP: solo ven al servidor. Las únicas consultas directas desde tu navegador son a Wikipedia, cuando abres la ficha de un objeto, y a Google Analytics, solo si aceptas las cookies de análisis.</figcaption>
     </figure>
 
     <h2 id="coordenadas">Del catálogo a tu horizonte</h2>
@@ -147,7 +147,7 @@
     <p>Al arrancar, la app convierte las 5044 estrellas, las líneas de las constelaciones y los objetos Messier en esas flechas, una sola vez. Después, <strong>una vez por segundo</strong>, la biblioteca astronomy-engine calcula una matriz de 3 por 3 que gira todo el catálogo desde J2000 hasta tu horizonte. Incluye la precesión (el lento bamboleo del eje de la Tierra), la nutación y la rotación terrestre. A partir de ahí, colocar cada estrella cuesta nueve multiplicaciones.</p>
     <p>El Sol, la Luna y los planetas se mueven respecto a las estrellas, así que se calculan aparte <strong>cada 2 segundos</strong>: posición vista desde tu punto exacto de la Tierra, con la aberración de la luz, el brillo y la fracción iluminada.</p>
     <h3>La refracción</h3>
-    <p>Cerca del horizonte, la atmósfera curva la luz y los astros se ven más altos de lo que están: al ponerse, el Sol aparece algo más de medio grado por encima de su posición real. AboveUs lo corrige con la fórmula de Saemundsson, <code>R = 1,02 / tan(h + 10,3 / (h + 5,11))</code> minutos de arco, solo para objetos entre unos 2 grados bajo el horizonte y 20 grados de altura. Por encima, la corrección es de pocos minutos de arco y no se nota.</p>
+    <p>Cerca del horizonte, la atmósfera curva la luz y los astros se ven más altos de lo que están: al ponerse, el Sol aparece algo más de medio grado por encima de su posición real. Para las estrellas, las constelaciones y los objetos Messier, AboveUs aplica la fórmula de Saemundsson, <code>R = 1,02 / tan(h + 10,3 / (h + 5,11))</code> minutos de arco, solo entre unos 2 grados bajo el horizonte y 20 grados de altura; por encima, la corrección es de pocos minutos de arco. Para el Sol, la Luna y los planetas, la refracción la calcula la propia biblioteca astronomy-engine.</p>
 
     <h2 id="proyeccion">De una dirección a un píxel</h2>
     <p>La pantalla funciona como una cámara estenopeica, la de agujero: cada dirección se proyecta dividiendo por su profundidad y multiplicando por la distancia focal en píxeles. Lo que queda detrás de la cámara no se dibuja.</p>
@@ -161,11 +161,11 @@
       <li><strong>iPhone.</strong> Safari da una orientación relativa y, aparte, el rumbo de la brújula. AboveUs calcula la diferencia entre ambos y la va ajustando poco a poco, un 5 % en cada lectura, y solo cuando el móvil no está muy inclinado de lado (menos de 35 grados), porque entonces el rumbo de iOS es poco fiable. Si iOS indica que la brújula tiene un error de más de 25 grados, o que no lo conoce, aparece el aviso «Brújula imprecisa».</li>
     </ul>
     <p>La brújula apunta al norte magnético, que no coincide con el geográfico. La diferencia, la declinación magnética, depende del lugar y cambia con los años. AboveUs la calcula con el Modelo Magnético Mundial (WMM) para tu posición y la corrige, junto con el ajuste manual o automático de la brújula.</p>
-    <p>Los sensores tiemblan. Para que las etiquetas no bailen, cada fotograma la vista se acerca a la última lectura con una interpolación suave: si la diferencia es pequeña avanza un 30 % del camino, y si es de 6 grados o más la alcanza de golpe. Así, con el móvil quieto todo está estable y al girar rápido no hay retraso. Si en 3 segundos no llega ningún dato de orientación, la app lo explica y pasa al modo de arrastrar.</p>
+    <p>Los sensores tiemblan. Para que las etiquetas no bailen, en cada fotograma la vista se acerca a la última lectura con una interpolación suave. El paso depende de la diferencia y del tiempo transcurrido: a 60 fotogramas por segundo, si la diferencia es pequeña avanza un 30 % del camino, y si es de 6 grados o más la alcanza de golpe; con fotogramas más espaciados avanza más en cada uno. Así, con el móvil quieto la imagen es estable y al girar rápido el retraso es mínimo. Si en 3 segundos no llega ningún dato de orientación, la app lo explica y pasa al modo de arrastrar.</p>
 
     <h2 id="satelites">Satélites</h2>
     <p>Las órbitas llegan en formato TLE desde CelesTrak, en cuatro grupos: estaciones espaciales, satélites brillantes, Starlink y satélites de navegación (este último, desactivado por defecto). Un satélite que aparece en varios grupos se queda en el primero.</p>
-    <p>El cálculo orbital se hace con el modelo SGP4, mediante la biblioteca satellite.js, en un <em>web worker</em>: un hilo aparte que no frena el dibujo. <strong>Cada segundo</strong> el worker calcula dónde está cada satélite ahora y dónde estará dentro de 2 segundos, descarta los que están bajo el horizonte y envía todo en un único bloque de números, 11 por satélite:</p>
+    <p>El cálculo orbital se hace con el modelo SGP4, mediante la biblioteca satellite.js, en un <em>web worker</em>: un hilo aparte que no frena el dibujo. <strong>Cada segundo</strong> el worker calcula dónde está cada satélite ahora y dónde estará dentro de 2 segundos, descarta los que están claramente bajo el horizonte (a más de unos 3 grados por debajo) y envía todo en un único bloque de números, 11 por satélite:</p>
     <table>
       <thead><tr><th>Valores</th><th>Contenido</th></tr></thead>
       <tbody>
@@ -178,12 +178,12 @@
         <tr><td class="n">1</td><td>Si le da el Sol o está en la sombra de la Tierra</td></tr>
       </tbody>
     </table>
-    <p>En cada fotograma, la app interpola entre las dos direcciones según el tiempo transcurrido. El modelo orbital corre una vez por segundo y el movimiento en pantalla sigue siendo fluido.</p>
-    <p>Un satélite solo se ve a simple vista si le da el Sol y tú estás a oscuras. AboveUs calcula qué parte del disco solar tapa la Tierra vista desde el satélite: si es menos de la mitad, el satélite cuenta como iluminado; si no, se dibuja más tenue. Al abrir su ficha se calcula su trayectoria durante 6 minutos antes y después, y hasta 4 pasos en las próximas 36 horas que superen los 10 grados de altura, indicando si irá iluminado.</p>
+    <p>En cada fotograma, la app interpola entre las dos direcciones según el tiempo transcurrido. El modelo orbital se calcula como mucho dos veces por satélite y segundo, y el movimiento en pantalla es fluido.</p>
+    <p>Un satélite solo se ve a simple vista si le da el Sol y tú estás a oscuras. AboveUs calcula qué parte del disco solar tapa la Tierra vista desde el satélite: si es menos de la mitad, el satélite cuenta como iluminado; si no, se dibuja más tenue. Al abrir su ficha se calcula su trayectoria durante 6 minutos antes y después, y hasta 4 pasos en las próximas 36 horas que superen los 10 grados de altura. Un paso se marca como visible solo si el satélite va iluminado y, en el momento de máxima altura, el Sol está más de 6 grados bajo el horizonte.</p>
 
     <h2 id="aviones">Aviones</h2>
     <p>Los aviones emiten su posición por ADS-B y una red de receptores voluntarios, adsb.lol, la publica. La app pide los aviones en un radio de 135 millas náuticas (unos 250 km) <strong>cada 8 segundos</strong>, y solo envía tu posición redondeada a una décima de grado, unos 10 km.</p>
-    <p>Entre consulta y consulta, cada avión se mueve en la pantalla con su velocidad, su rumbo y su ritmo de subida o bajada, a partir del momento exacto en que se recibió su posición. Esa extrapolación nunca va más allá de 30 segundos, para no hacer volar datos viejos. Los aviones a más de 300 km o bajo el horizonte no se dibujan, y el icono se orienta hacia un punto 2 km por delante en su rumbo, para que en la imagen apunte hacia donde va de verdad.</p>
+    <p>Entre consulta y consulta, cada avión se mueve en la pantalla con su velocidad, su rumbo y su ritmo de subida o bajada, a partir del momento exacto en que se recibió su posición. Esa extrapolación nunca va más allá de 30 segundos, para no hacer volar datos viejos. Los aviones a más de 300 km o a más de 1,15 grados bajo el horizonte no se dibujan, y el icono se orienta hacia un punto 2 km por delante en su rumbo, para que en la imagen apunte hacia donde va de verdad.</p>
 
     <h2 id="rutas">Rutas que encajan</h2>
     <p>Un avión emite su indicativo de vuelo, pero no adónde va. AboveUs pregunta a la base de datos adsbdb qué ruta tiene registrada ese indicativo. El problema es que esas bases asocian un indicativo con su ruta habitual, y a veces ese día el vuelo es otro. Por eso, antes de mostrarla, la app comprueba que la ruta encaje con lo que hace el avión:</p>
@@ -222,17 +222,17 @@
     <p>Si la ruta pasa las cuatro pruebas, la ficha muestra el origen, el destino, los kilómetros recorridos y los que faltan. Si no, lo dice claramente en lugar de dar por buena una ruta equivocada.</p>
 
     <h2 id="calibracion">Calibración automática</h2>
-    <p>Las brújulas de los móviles se desvían varios grados y el navegador no informa del campo de visión de la cámara. AboveUs corrige las dos cosas mirando la imagen. Analiza un fotograma reducido a 160 píxeles de ancho como mucho cada 90 milisegundos, siempre en el propio móvil, y solo con la cámara activa, sin zoom y con la calibración automática encendida.</p>
+    <p>Las brújulas de los móviles se desvían varios grados y el navegador no informa del campo de visión de la cámara. AboveUs corrige las dos cosas mirando la imagen. Con la cámara activa, analiza un fotograma reducido a 160 píxeles de ancho como mucho cada 90 milisegundos, siempre en el propio móvil. Las correcciones solo se aplican sin zoom, con la calibración automática encendida y fuera de casa; la detección de techo funciona siempre.</p>
     <h3>El campo de visión, por el movimiento de la imagen</h3>
     <p>Cuando giras el móvil, los sensores dicen cuántos grados has girado y la imagen muestra cuántos píxeles se ha desplazado. Si la app usara un campo de visión equivocado, las dos cosas no cuadrarían, y la proporción entre ellas mide el error.</p>
     <ul>
       <li>El fotograma se divide en 9 zonas (3 por 3). Para cada una, la app predice adónde debería moverse su contenido con el campo de visión actual y busca el desplazamiento real a lo largo de esa dirección, entre el 45 % y el 220 % de lo previsto.</li>
-      <li>Las comparaciones restan el brillo medio de cada zona, para que un cambio de exposición no engañe. Se descartan las zonas sin textura y las que dan un mínimo poco claro.</li>
+      <li>Las comparaciones restan el brillo medio de cada zona, para que un cambio de exposición influya menos. Se descartan las zonas sin textura y las que dan un mínimo poco claro.</li>
       <li>Un fotograma solo cuenta si se han movido al menos 5 zonas, al menos 4 dan una medida y coinciden entre sí con una dispersión menor del 8 %. Si no coinciden, suele ser porque el móvil ha rotado sobre sí mismo o hay objetos cercanos.</li>
       <li>Con 10 medidas que coinciden con una dispersión menor del 5 %, se aplica el resultado: la primera vez directamente y después acercándose un 30 % cada vez, en pasos de medio grado.</li>
     </ul>
     <h3>La brújula, con la Luna o el Sol</h3>
-    <p>Si la Luna o el Sol están a más de 3 grados sobre el horizonte, la app busca en la imagen una mancha muy brillante en un radio de 20 grados alrededor de donde deberían estar. La mancha tiene que ser compacta y pequeña (menos del 1,2 % de la imagen para la Luna y del 3 % para el Sol), para no confundirla con una farola o una nube iluminada. Como la altura la da el sensor de gravedad, que es fiable, una diferencia de altura de más de 7 grados significa que no es el astro. Cuando 6 medidas en 2,5 segundos coinciden con una dispersión menor de 0,8 grados, la brújula se corrige el 80 % del error: aplicar solo una parte evita pasarse por una medida sesgada.</p>
+    <p>Si la Luna o el Sol están a más de 3 grados sobre el horizonte, la app busca en la imagen una mancha muy brillante en un radio de 20 grados alrededor de donde deberían estar. La mancha tiene que ser compacta y pequeña (menos del 1,2 % de la imagen para la Luna y del 3 % para el Sol), para descartar farolas cercanas o nubes iluminadas grandes. Como la altura la da el sensor de gravedad, que es fiable, una diferencia de altura de más de 7 grados significa que no es el astro. Cuando 6 medidas en 2,5 segundos coinciden con una dispersión menor de 0,8 grados, la brújula se corrige el 80 % del error: aplicar solo una parte evita pasarse por una medida sesgada.</p>
     <h3>La brújula, con las estrellas</h3>
     <p>De noche, con el Sol más de 8 grados bajo el horizonte, cada 350 milisegundos se analiza un fotograma más nítido, de 480 píxeles de ancho:</p>
     <ul>
@@ -241,30 +241,30 @@
       <li>Cada pareja vota por una corrección de rumbo en un histograma con casillas de medio grado. La ganadora necesita el apoyo de al menos 3 estrellas distintas y destacar claramente sobre la segunda.</li>
       <li>Con 4 estimaciones coherentes en 4 segundos, la brújula se corrige el 80 % del error.</li>
     </ul>
-    <p>Al dar la altura por buena, encontrar el rumbo se reduce a una votación en una sola dimensión: es rápida y unos pocos puntos falsos no la engañan.</p>
+    <p>Al dar la altura por buena, encontrar el rumbo se reduce a una votación en una sola dimensión. Es rápida, y exigir varias estrellas distintas y varias estimaciones coherentes reduce el riesgo de que unos pocos puntos falsos produzcan una corrección.</p>
 
     <h2 id="interior">Bajo techo</h2>
-    <p>Dentro de casa la cámara no ve el cielo, la brújula se desvía por el metal y los aparatos, y calibrar daría valores erróneos. Por eso la app intenta reconocer un techo. Solo opina cuando apuntas a más de 35 grados de altura, donde al aire libre solo debería haber cielo.</p>
+    <p>Dentro de casa la cámara no ve el cielo, la brújula se desvía por el metal y los aparatos, y calibrar daría valores erróneos. Por eso la app intenta reconocer un techo, aunque hayas desactivado la calibración automática. Solo opina cuando apuntas a más de 35 grados de altura, donde al aire libre solo debería haber cielo.</p>
     <ul>
       <li>Si el navegador informa de la exposición de la cámara en directo (algunos Android lo hacen), la app estima la luminosidad real de la escena dividiendo el brillo de la imagen por el tiempo de exposición y la sensibilidad ISO. Un cielo de día es miles de veces más luminoso que un techo, y un cielo nocturno mucho más oscuro que una habitación iluminada.</li>
       <li>Si no, de noche una imagen clara apuntando hacia arriba indica un techo iluminado, y de día una imagen claramente azul indica cielo.</li>
     </ul>
-    <p>Para no cambiar de opinión a cada momento, hacen falta 2,5 segundos de indicios para decidir que estás bajo techo y 2 segundos para volver al exterior. Mientras tanto, la calibración se pausa y aparece un aviso.</p>
+    <p>Para no cambiar de opinión a cada momento, la app acumula los indicios en un contador de segundos limitado entre -2 y 3. Partiendo de cero, hacen falta 2,5 segundos de indicios para decidir que estás bajo techo; si antes había indicios de exterior, hasta unos 4,5 segundos. Volver al exterior requiere de 2 a 2,5 segundos. Mientras estás bajo techo, la calibración se pausa y aparece un aviso.</p>
 
     <h2 id="dibujo">Dibujar en cada fotograma</h2>
     <p>Todo el cielo se vuelve a dibujar en un único lienzo 2D cada vez que la pantalla se refresca, normalmente 60 veces por segundo. El orden es: fondo, cuadrícula opcional, líneas de constelaciones, Sol, Luna y planetas, aviones, satélites, objetos Messier, estrellas, suelo con los puntos cardinales, el indicador del objeto buscado, el visor, la cinta de rumbo y la brújula circular. Algunas decisiones para que vaya fluido en un móvil:</p>
     <ul>
       <li>Las estrellas están ordenadas por brillo, así que el bucle se detiene en la primera demasiado débil para mostrarse. El límite es la magnitud 4,6 sobre la cámara, 6,2 en el mapa de noche y 3,2 con el cielo claro, y sube con el zoom.</li>
       <li>Los colores de las estrellas, a partir de su índice de color B-V, se calculan una sola vez al cargar.</li>
-      <li>Las etiquetas reservan celdas de 24 píxeles y no se dibuja ninguna encima de otra.</li>
+      <li>Las etiquetas reservan celdas de 24 píxeles y se omiten las que caerían encima de otra. Las del Sol, la Luna, los planetas, los aviones y las estaciones espaciales se dibujan siempre, así que esas sí pueden solaparse.</li>
       <li>Los satélites se calculan en el worker y llegan sin copias de memoria.</li>
       <li>Cuando la pestaña no está visible, no se dibuja nada y se dejan de pedir aviones.</li>
     </ul>
     <p>Cada objeto dibujado deja una marca con su posición y su prioridad. El visor elige el más cercano al centro, favoreciendo los importantes (estaciones espaciales, aviones y planetas por delante de estrellas sin nombre), y mantiene el elegido salvo que otro sea claramente mejor, para que el nombre no parpadee entre dos objetos vecinos.</p>
 
     <h2 id="catalogo">El catálogo de estrellas</h2>
-    <p>El archivo <code>sky.json</code> (unos 370 kB) se genera con dos scripts a partir de los datos de d3-celestial, de Olaf Frohn, que recopilan los catálogos Hipparcos y Yale Bright Star y las constelaciones de la IAU. Contiene 5044 estrellas hasta la magnitud 6, sus nombres y designaciones, 89 constelaciones con sus figuras y los 110 objetos Messier con nombres en español.</p>
-    <p>El segundo script busca el artículo de Wikipedia en español de cada objeto, y solo lo acepta si Wikidata confirma que trata de ese objeto: el número Hipparcos o la posición de la estrella, el código Messier o que sea una constelación. Así no aparece el resumen de una película o un barco con el mismo nombre que una estrella.</p>
+    <p>El archivo <code>sky.json</code> (unos 370 kB) se genera con dos scripts a partir de los datos de d3-celestial, de Olaf Frohn, que recopilan los catálogos Hipparcos y Yale Bright Star y las constelaciones de la IAU. Contiene 5044 estrellas hasta la magnitud 6, sus nombres y designaciones, las 88 constelaciones con sus figuras (la Serpiente aparece en dos partes) y los 110 objetos Messier con su tipo en español; 31 de ellos tienen además un nombre popular, como la Nebulosa de Orión o las Pléyades.</p>
+    <p>El segundo script busca el artículo de Wikipedia en español de cada objeto, y solo lo acepta si comprueba que trata de ese objeto: para las estrellas, Wikidata debe confirmar su número Hipparcos o su posición; para los objetos Messier, su código. En las constelaciones basta un título que termine en «(constelación)»; si no, Wikidata debe confirmar que es una constelación. Así no aparece el resumen de una película o un barco con el mismo nombre que una estrella.</p>
 
     <h2 id="privacidad">Qué sale de tu móvil</h2>
     <table>
@@ -272,7 +272,7 @@
       <tbody>
         <tr><td>Ubicación exacta, imagen de la cámara, sensores</td><td>A ningún sitio</td></tr>
         <tr><td>Posición redondeada a 0,1° (unos 10 km)</td><td>Al servidor de AboveUs, que pide a adsb.lol los aviones de la zona</td></tr>
-        <tr><td>Indicativo del avión cuya ficha abres</td><td>Al servidor de AboveUs, que consulta su ruta en adsbdb</td></tr>
+        <tr><td>Indicativo de un avión al que apuntas, cuya ficha abres o que aparece al buscar</td><td>Al servidor de AboveUs, que consulta su ruta en adsbdb</td></tr>
         <tr><td>Nombre del objeto cuya ficha abres</td><td>A Wikipedia, directamente desde tu navegador</td></tr>
         <tr><td>Ajustes (capas, calibración, ubicación manual)</td><td>Al almacenamiento local de tu navegador</td></tr>
         <tr><td>Estadísticas de uso, solo si aceptas las cookies de análisis</td><td>A Google Analytics: qué modo usas o qué tipo de objeto abres, nunca tu ubicación ni lo que buscas</td></tr>
@@ -281,7 +281,7 @@
     <p>Los detalles legales están en la <a href="/privacidad/">política de privacidad</a> y en la <a href="/cookies/">política de cookies</a>.</p>
 
     <h2 id="servidor">El servidor y sus cachés</h2>
-    <p>La app nunca llama directamente a CelesTrak, adsb.lol ni adsbdb. Pasa por el servidor de AboveUs por tres motivos: tu IP no llega a esos servicios, todos los visitantes comparten la misma consulta y se respetan los límites de uso de cada servicio aunque haya muchas visitas.</p>
+    <p>La app nunca llama directamente a CelesTrak, adsb.lol ni adsbdb. Pasa por el servidor de AboveUs por tres motivos: tu IP no llega a esos servicios (el servidor no les reenvía ninguna cabecera de tu petición, ni la IP, ni la página de origen, ni cookies; solo envía las suyas propias), todos los visitantes comparten la misma consulta y se respetan los límites de uso de cada servicio aunque haya muchas visitas.</p>
     <table>
       <thead><tr><th>Datos</th><th>Se guardan</th><th>Detalle</th></tr></thead>
       <tbody>

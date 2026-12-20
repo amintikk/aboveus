@@ -141,6 +141,7 @@ body.indoor .banner { top: calc(var(--st) + 136px); }
 .wiki-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 14px; color: var(--accent); text-decoration: none; }
 .wiki-link .icon { width: 15px; height: 15px; }
 .license { clear: both; margin-top: 8px; font-size: 12px; color: var(--faint); }
+.license a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
 /* flight route */
 .route { margin-top: 14px; }
