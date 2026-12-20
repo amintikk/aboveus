@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <title>AboveUs · Explorar el cielo</title>
   <meta name="description" content="Apunta tu móvil al cielo y descubre estrellas, constelaciones, planetas, la ISS, Starlink y aviones en realidad aumentada.">
-  <meta name="theme-color" content="#03050d">
+  <meta name="theme-color" content="#0a0c11">
   <meta name="robots" content="noindex">
   <link rel="canonical" href="https://aboveus.aminox.dev/app/">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -16,114 +16,120 @@
 </head>
 <body data-mode="manual">
   <video id="cam" playsinline muted autoplay aria-hidden="true"></video>
-  <canvas id="sky" aria-label="Mapa del cielo interactivo. Toca un objeto para ver su información."></canvas>
+  <canvas id="sky" aria-label="Mapa del cielo. Toca un objeto para ver su información."></canvas>
   <div id="nightFilter" aria-hidden="true"></div>
 
-  <header class="bar top">
-    <a class="brand" href="/" aria-label="AboveUs, volver al inicio">
-      <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path d="M16 3.5c.5 4.6 2.2 6.9 6.6 7.5-4.4.6-6.1 2.9-6.6 7.5-.5-4.6-2.2-6.9-6.6-7.5 4.4-.6 6.1-2.9 6.6-7.5Z" fill="currentColor"/><path d="M4 27.5h24" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <span>AboveUs</span>
-    </a>
-    <div id="status" class="status" aria-live="off"><span class="dir">—</span><span class="loc">—</span></div>
-    <nav class="tools">
-      <button class="icon" data-panel="search" aria-label="Buscar objeto" title="Buscar (/)"><i data-icon="search"></i></button>
-      <button class="icon" data-panel="layers" aria-label="Capas visibles" title="Capas"><i data-icon="layers"></i></button>
-      <button class="icon" data-panel="settings" aria-label="Ajustes y calibración" title="Ajustes"><i data-icon="sliders-horizontal"></i></button>
-    </nav>
+  <header class="hud">
+    <a class="home" href="/" aria-label="Volver a la página de inicio"><i data-icon="chevron-left"></i></a>
+    <div class="readout" aria-live="off"><span id="az">--</span><span id="alt">--</span></div>
+    <span id="calState" class="cal-state" hidden><i data-icon="circle-alert"></i>Brújula imprecisa</span>
   </header>
 
-  <div id="compassWarn" class="pill warn" hidden>Brújula poco precisa: mueve el móvil dibujando un 8</div>
+  <div id="banner" class="banner" role="status" aria-live="polite"><i data-icon="info"></i><span></span></div>
 
-  <button id="aim" class="aim" aria-live="polite" aria-label="Ver la ficha del objeto apuntado">
-    <span class="aim-k"></span><span class="aim-n"></span><span class="aim-m"></span><i data-icon="chevron-right" class="aim-go"></i>
+  <button id="aim" class="aim" aria-label="Ver la ficha del objeto apuntado">
+    <span class="aim-text"><span class="aim-n"></span><span class="aim-m"></span></span>
+    <i data-icon="chevron-right" class="aim-go"></i>
   </button>
 
-  <footer class="bar bottom">
-    <button id="modeBtn" class="chip">Modo AR</button>
-  </footer>
+  <nav class="dock" aria-label="Herramientas">
+    <button data-panel="search"><i data-icon="search"></i><span>Buscar</span></button>
+    <button data-panel="layers"><i data-icon="layers"></i><span>Capas</span></button>
+    <button id="modeBtn"><i data-icon="camera" class="when-manual"></i><i data-icon="move" class="when-ar"></i><span>Cámara</span></button>
+    <button data-panel="settings"><i data-icon="sliders-horizontal"></i><span>Ajustes</span></button>
+  </nav>
 
-  <section id="intro" class="intro">
-    <div class="intro-card">
-      <p class="eyebrow">AboveUs</p>
-      <h1>Apunta al cielo.</h1>
-      <p class="lead">Para superponer el cielo sobre la cámara, AboveUs necesita tres permisos. Todo se calcula en tu dispositivo.</p>
+  <section id="intro" class="intro" aria-labelledby="intro-t">
+    <div class="intro-body">
+      <h1 id="intro-t">Para ver el cielo a través de la cámara</h1>
+      <p>AboveUs necesita tres permisos. Todo se calcula en tu móvil; solo se envía tu posición redondeada a unos 10 km para buscar los aviones cercanos.</p>
       <ul class="perms">
-        <li><strong>Cámara</strong><span>Solo para verla en pantalla. No se graba ni se envía.</span></li>
-        <li><strong>Ubicación</strong><span>Para calcular tu cielo. Solo se envía redondeada (~10 km) para pedir los aviones cercanos.</span></li>
-        <li><strong>Movimiento</strong><span>Brújula y giroscopio, para saber hacia dónde apuntas.</span></li>
+        <li><i data-icon="camera"></i><div><strong>Cámara</strong><span>Se muestra en pantalla. No se graba.</span></div></li>
+        <li><i data-icon="map-pin"></i><div><strong>Ubicación</strong><span>Para saber qué cielo tienes encima.</span></div></li>
+        <li><i data-icon="compass"></i><div><strong>Brújula y giroscopio</strong><span>Para saber hacia dónde apuntas.</span></div></li>
       </ul>
       <div class="intro-actions">
-        <button id="startAR" class="btn primary">Activar realidad aumentada</button>
-        <button id="startManual" class="btn ghost">Explorar sin cámara</button>
+        <button id="startAR" class="btn primary">Continuar</button>
+        <button id="startManual" class="btn plain">Usar sin cámara</button>
       </div>
-      <p class="fine">Sin registro, sin publicidad, sin cookies. <a href="/privacidad/">Privacidad</a></p>
+      <a class="intro-legal" href="/privacidad/">Política de privacidad</a>
+    </div>
+    <div class="intro-body intro-desk">
+      <h1>El cielo de esta noche, desde donde estés</h1>
+      <p>Arrastra para mirar, usa la rueda para acercar y haz clic en cualquier objeto para ver su ficha. Para apuntar con la cámara, abre esta página en el móvil.</p>
+      <div class="intro-actions">
+        <button id="startDesk" class="btn primary">Explorar el cielo</button>
+      </div>
+      <a class="intro-legal" href="/privacidad/">Política de privacidad</a>
     </div>
   </section>
 
   <aside id="sheet" class="sheet" aria-hidden="true" aria-label="Información del objeto">
-    <button id="sheetClose" class="icon close-sheet" aria-label="Cerrar"><i data-icon="x"></i></button>
+    <div class="grip" aria-hidden="true"></div>
+    <button id="sheetClose" class="close" aria-label="Cerrar"><i data-icon="x"></i></button>
     <div id="sheetBody"></div>
   </aside>
 
-  <aside id="panel-search" class="panel" aria-hidden="true" aria-label="Buscar">
-    <div class="panel-head"><h2>Buscar</h2><button class="icon close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
-    <input id="q" type="search" placeholder="Luna, Júpiter, ISS, Orión, Sirio, M31" autocomplete="off" enterkeyhint="search">
+  <aside id="panel-search" class="sheet panel" aria-hidden="true" aria-label="Buscar">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="panel-head"><h2>Buscar</h2><button class="close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
+    <label class="search-field"><i data-icon="search"></i><input id="q" type="search" placeholder="Luna, Júpiter, ISS, Orión, M31" autocomplete="off" enterkeyhint="search" aria-label="Buscar un objeto"></label>
     <ul id="results" class="results"></ul>
   </aside>
 
-  <aside id="panel-layers" class="panel" aria-hidden="true" aria-label="Capas">
-    <div class="panel-head"><h2>Qué mostrar</h2><button class="icon close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
-    <div class="toggles">
-      <label><input type="checkbox" name="stars"><span class="sw"></span>Estrellas</label>
-      <label><input type="checkbox" name="const"><span class="sw"></span>Constelaciones</label>
-      <label><input type="checkbox" name="planets"><span class="sw"></span>Sol, Luna y planetas</label>
-      <label><input type="checkbox" name="dso"><span class="sw"></span>Galaxias y nebulosas</label>
-      <label><input type="checkbox" name="stations"><span class="sw"></span>ISS y estaciones</label>
-      <label><input type="checkbox" name="visual"><span class="sw"></span>Satélites brillantes</label>
-      <label><input type="checkbox" name="starlink"><span class="sw"></span>Starlink</label>
-      <label><input type="checkbox" name="gnss"><span class="sw"></span>GPS, Galileo y otros GNSS</label>
-      <label><input type="checkbox" name="aircraft"><span class="sw"></span>Aviones en vuelo</label>
-      <label><input type="checkbox" name="labels"><span class="sw"></span>Nombres</label>
-      <label><input type="checkbox" name="grid"><span class="sw"></span>Cuadrícula de altura</label>
+  <aside id="panel-layers" class="sheet panel" aria-hidden="true" aria-label="Capas">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="panel-head"><h2>Capas</h2><button class="close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
+    <h3 class="group">Cielo</h3>
+    <div class="list">
+      <label><span>Estrellas</span><input type="checkbox" name="stars" role="switch"></label>
+      <label><span>Constelaciones</span><input type="checkbox" name="const" role="switch"></label>
+      <label><span>Sol, Luna y planetas</span><input type="checkbox" name="planets" role="switch"></label>
+      <label><span>Galaxias y nebulosas</span><input type="checkbox" name="dso" role="switch"></label>
+    </div>
+    <h3 class="group">Satélites</h3>
+    <div class="list">
+      <label><span>ISS y Tiangong</span><input type="checkbox" name="stations" role="switch"></label>
+      <label><span>Satélites brillantes</span><input type="checkbox" name="visual" role="switch"></label>
+      <label><span>Starlink</span><input type="checkbox" name="starlink" role="switch"></label>
+      <label><span>GPS, Galileo y GLONASS</span><input type="checkbox" name="gnss" role="switch"></label>
+    </div>
+    <h3 class="group">Otros</h3>
+    <div class="list">
+      <label><span>Aviones</span><input type="checkbox" name="aircraft" role="switch"></label>
+      <label><span>Nombres</span><input type="checkbox" name="labels" role="switch"></label>
+      <label><span>Cuadrícula de altura</span><input type="checkbox" name="grid" role="switch"></label>
     </div>
   </aside>
 
-  <aside id="panel-settings" class="panel" aria-hidden="true" aria-label="Ajustes">
-    <div class="panel-head"><h2>Ajustes</h2><button class="icon close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
-    <div class="setting">
-      <label class="row"><input id="autoCal" type="checkbox"><span class="sw"></span>Calibración automática</label>
-      <p class="hint">Con la cámara activa, AboveUs ajusta solo el campo de visión comparando el movimiento de la imagen con el de los sensores, y corrige la brújula cuando ve la Luna o el Sol.</p>
+  <aside id="panel-settings" class="sheet panel" aria-hidden="true" aria-label="Ajustes">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="panel-head"><h2>Ajustes</h2><button class="close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
+    <h3 class="group">Calibración</h3>
+    <div class="list">
+      <label><span>Automática<small>Ajusta el campo de visión con el movimiento de la imagen y la brújula con la Luna o el Sol.</small></span><input id="autoCal" type="checkbox" role="switch"></label>
+      <div class="row-slider"><label for="calib">Corrección de brújula</label><output id="calibVal"></output><input id="calib" type="range" min="-45" max="45" step="0.5"></div>
+      <div class="row-slider"><label for="fov">Campo de visión</label><output id="fovVal"></output><input id="fov" type="range" min="40" max="100" step="0.5"></div>
+      <div class="row-info"><span>Declinación magnética</span><output id="decl"></output></div>
+      <button id="resetCalib" class="row-action" type="button">Restablecer calibración</button>
     </div>
-    <div class="setting">
-      <label for="calib">Corrección de brújula <output id="calibVal"></output></label>
-      <input id="calib" type="range" min="-45" max="45" step="0.5">
-      <p class="hint">Si las etiquetas no coinciden con el cielo, toca la Luna, un planeta o una estrella brillante, céntrala y pulsa «Calibrar». La declinación magnética de tu zona (<span id="decl"></span>) ya se corrige sola.</p>
+    <h3 class="group">Ubicación</h3>
+    <div class="list">
+      <div class="row-info"><span>Ahora</span><output id="locNow"></output></div>
+      <form id="locForm" class="row-form">
+        <input id="lat" inputmode="decimal" placeholder="Latitud" aria-label="Latitud">
+        <input id="lon" inputmode="decimal" placeholder="Longitud" aria-label="Longitud">
+        <button class="btn small" type="submit">Fijar</button>
+      </form>
+      <button id="useGps" class="row-action" type="button">Usar la ubicación del dispositivo</button>
     </div>
-    <div class="setting">
-      <label for="fov">Campo de visión de la cámara <output id="fovVal"></output></label>
-      <input id="fov" type="range" min="40" max="100" step="1">
-      <p class="hint">Ajústalo si el cielo dibujado se mueve más o menos que la imagen al girar.</p>
+    <h3 class="group">Pantalla</h3>
+    <div class="list">
+      <label><span>Modo nocturno rojo<small>Conserva la adaptación de tus ojos a la oscuridad.</small></span><input id="night" type="checkbox" role="switch"></label>
     </div>
-    <button id="resetCalib" class="btn ghost small">Restablecer calibración</button>
-    <div class="setting">
-      <label class="row"><input id="night" type="checkbox"><span class="sw"></span>Modo nocturno rojo</label>
-      <p class="hint">Conserva tu visión nocturna en el campo.</p>
-    </div>
-    <form id="locForm" class="setting">
-      <span class="lbl">Ubicación manual</span>
-      <div class="two">
-        <input id="lat" inputmode="decimal" placeholder="Latitud (40.42)" aria-label="Latitud">
-        <input id="lon" inputmode="decimal" placeholder="Longitud (-3.70)" aria-label="Longitud">
-      </div>
-      <div class="two">
-        <button class="btn ghost small" type="submit">Guardar</button>
-        <button class="btn ghost small" type="button" id="useGps">Usar GPS</button>
-      </div>
-    </form>
-    <p class="hint credits">Datos: Hipparcos/Yale BSC vía d3-celestial, IAU, astronomy-engine, CelesTrak, adsb.lol (ODbL), Wikipedia. <a href="/fuentes/">Fuentes y licencias</a></p>
+    <p class="credits"><a href="/fuentes/">Fuentes de datos y licencias</a></p>
   </aside>
 
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script type="module" src="/src/app/main.js"></script>
 </body>
 </html>

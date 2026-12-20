@@ -45,17 +45,16 @@ function el(tag, cls, text) {
 export function renderInfo(root, obj, ctx) {
   root.replaceChildren();
   const head = el('div', 'sheet-head');
-  const kicker = el('p', 'sheet-kicker');
   const title = el('h2', 'sheet-title');
   const sub = el('p', 'sheet-sub');
-  head.append(kicker, title, sub);
+  head.append(title, sub);
   const facts = el('dl', 'facts');
   const extra = el('div', 'sheet-extra');
   const actions = el('div', 'sheet-actions');
   const wiki = el('div', 'wiki');
   root.append(head, facts, extra, actions, wiki);
 
-  const add = (k, v) => { if (v == null || v === '') return; facts.append(el('dt', null, k), el('dd', null, v)); };
+  const add = (k, v, mono) => { if (v == null || v === '') return; const row = el('div'); row.append(el('dt', null, k), el('dd', mono ? 'mono' : null, v)); facts.append(row); };
   const pos = () => {
     const v = ctx.vec(obj);
     if (!v) return null;
@@ -63,7 +62,7 @@ export function renderInfo(root, obj, ctx) {
     return { az, alt };
   };
   const p = pos();
-  const posText = p ? `${fmt.deg(p.alt)} de altura · ${cardinal(p.az)} (${fmt.num(p.az)}°)` : null;
+  const addPos = (none) => { if (!p) { add('Posición', none); return; } add('Altura', fmt.deg(p.alt)); add('Dirección', `${cardinal(p.az)}, ${fmt.num(p.az)}°`); };
   let wikiTitles = [];
   const { sky } = ctx;
 
@@ -71,35 +70,37 @@ export function renderInfo(root, obj, ctx) {
     const s = sky.stars[obj.i], n = sky.names[String(s[4])] || {};
     const c = sky.constById.get(n.c);
     const desig = n.b ? `${n.b} ${c ? c.gen : n.c}` : n.f ? `${n.f} ${c ? c.gen : n.c}` : null;
-    kicker.textContent = 'Estrella';
     title.textContent = n.es || n.n || desig || `HIP ${s[4]}`;
-    sub.textContent = [n.es && n.n && n.es !== n.n ? n.n : null, (n.es || n.n) ? desig : null].filter(Boolean).join(' · ');
-    add('Posición', posText);
-    add('Constelación', c ? c.es : null);
-    add('Magnitud aparente', `${fmt.num(s[2], 2)}${s[2] < 1 ? ' · de las más brillantes' : ''}`);
-    add('Tipo espectral aprox.', `${spectralClass(s[3])} · ${fmt.num(Math.round(bvTemp(s[3]) / 100) * 100)} K`);
+    sub.textContent = c ? `Estrella de ${c.es}` : 'Estrella';
+    addPos();
+    add('Nombre propio', n.es && n.n && n.es !== n.n ? n.n : null);
+    add('Designación', (n.es || n.n) ? desig : null);
+    add('Magnitud aparente', fmt.num(s[2], 2));
+    add('Tipo espectral aprox.', spectralClass(s[3]));
+    add('Temperatura aprox.', `${fmt.num(Math.round(bvTemp(s[3]) / 100) * 100)} K`);
     add('Índice de color B−V', fmt.num(s[3], 2));
-    add('Ascensión recta / Dec. (J2000)', `${fmt.ra(s[0] / 15)} · ${fmt.dec(s[1])}`);
-    add('Catálogos', [`HIP ${s[4]}`, n.hd].filter(Boolean).join(' · '));
+    add('Ascensión recta', fmt.ra(s[0] / 15), true);
+    add('Declinación', fmt.dec(s[1]), true);
+    add('Catálogos', [`HIP ${s[4]}`, n.hd].filter(Boolean).join(', '));
     const circ = Math.abs(s[1]) > 90 - Math.abs(ctx.lat) && Math.sign(s[1]) === Math.sign(ctx.lat);
     if (circ) add('Visibilidad', 'Circumpolar: nunca se pone desde aquí');
     if (n.w) wikiTitles = [n.w];
   } else if (obj.kind === 'const') {
     const c = obj.c;
-    kicker.textContent = 'Constelación';
     title.textContent = c.es;
-    sub.textContent = c.la !== c.es ? `${c.la} · ${c.id}` : c.id;
-    add('Posición del centro', posText);
+    sub.textContent = 'Constelación';
+    add('Nombre latino', c.la);
+    add('Abreviatura', c.id);
+    addPos();
     const stars = sky.stars.filter(s => (sky.names[String(s[4])] || {}).c === c.id && s[2] < 3.5).slice(0, 5);
     add('Estrellas principales', stars.map(s => { const n = sky.names[String(s[4])]; return n.es || n.n || `${n.b || ''} ${c.gen}`.trim(); }).join(', ') || null);
     wikiTitles = c.w ? [c.w] : [];
   } else if (obj.kind === 'dso') {
     const d = obj.d;
-    kicker.textContent = 'Cielo profundo';
     title.textContent = d.n || d.id;
-    sub.textContent = [d.n ? d.id : null, d.ngc].filter(Boolean).join(' · ');
-    add('Tipo', d.t ? d.t[0].toUpperCase() + d.t.slice(1) : null);
-    add('Posición', posText);
+    sub.textContent = d.t ? d.t[0].toUpperCase() + d.t.slice(1) : 'Cielo profundo';
+    add('Catálogos', [d.n ? d.id : null, d.ngc].filter(Boolean).join(', '));
+    addPos();
     add('Magnitud', d.m != null ? fmt.num(d.m, 1) : null);
     add('Tamaño aparente', d.d ? `${d.d.replace('x', ' × ')}′` : null);
     const con = constellationAt(d.ra / 15, d.de);
@@ -108,12 +109,12 @@ export function renderInfo(root, obj, ctx) {
     wikiTitles = d.w ? [d.w] : [];
   } else if (obj.kind === 'body') {
     const b = ctx.bodies.find(x => x.id === obj.id) || obj;
-    kicker.textContent = b.kind === 'sun' ? 'Estrella · Sistema solar' : b.kind === 'moon' ? 'Satélite natural' : 'Planeta';
+    sub.textContent = b.kind === 'sun' ? 'Estrella del sistema solar' : b.kind === 'moon' ? 'Satélite natural' : 'Planeta';
     title.textContent = b.es;
-    add('Posición', posText);
+    addPos();
     if (b.kind === 'moon') {
       const m = moonInfo(ctx.now);
-      sub.textContent = `${m.name} · ${fmt.num(m.illum * 100)} % iluminada`;
+      sub.textContent = `${m.name}, ${fmt.num(m.illum * 100)} % iluminada`;
       add('Edad lunar', `${fmt.num(m.age, 1)} días`);
       add('Distancia', fmt.km(b.dist * AU));
       add('Próxima luna llena', fmt.day(m.nextFull));
@@ -137,10 +138,11 @@ export function renderInfo(root, obj, ctx) {
     const m = ctx.satMeta[obj.idx];
     const live = ctx.satLive(obj.idx);
     const isISS = m.norad === 25544;
-    kicker.textContent = { stations: 'Estación espacial', visual: 'Satélite brillante', starlink: 'Starlink', gnss: 'Navegación por satélite' }[m.group] || 'Satélite';
+    sub.textContent = { stations: 'Estación espacial', visual: 'Satélite brillante', starlink: 'Starlink', gnss: 'Navegación por satélite' }[m.group] || 'Satélite';
     title.textContent = isISS ? 'Estación Espacial Internacional' : m.name;
-    sub.textContent = isISS ? `ISS (ZARYA) · NORAD ${m.norad}` : `NORAD ${m.norad} · ${m.intl}`;
-    add('Posición', posText || 'Bajo el horizonte ahora');
+    addPos('Bajo el horizonte ahora');
+    add('Número NORAD', String(m.norad), true);
+    add('Designación internacional', m.intl, true);
     if (live) {
       add('Altitud orbital', `${fmt.num(live.height)} km`);
       add('Distancia a ti', `${fmt.num(live.range)} km`);
@@ -170,26 +172,27 @@ export function renderInfo(root, obj, ctx) {
       : nm.startsWith('COSMOS') && m.group === 'gnss' ? ['GLONASS'] : nm.startsWith('BEIDOU') ? ['BeiDou'] : nm.startsWith('HST') ? ['Telescopio espacial Hubble'] : [];
   } else if (obj.kind === 'plane') {
     const a = obj.a, live = ctx.planeLive(a.hex);
-    kicker.textContent = 'Avión';
     title.textContent = a.flight || a.reg || a.hex.toUpperCase();
-    sub.textContent = [a.desc || a.type, a.reg].filter(Boolean).join(' · ');
-    add('Posición', posText);
+    sub.textContent = a.desc || a.type || 'Avión';
+    add('Matrícula', a.reg);
+    addPos();
     add('Altitud', a.altFt != null ? `${fmt.num(a.altFt * 0.3048)} m (${fmt.num(a.altFt)} ft)` : null);
     add('Velocidad', a.gs != null ? `${fmt.num(a.gs * 1.852)} km/h` : null);
     add('Rumbo', a.track != null ? `${fmt.num(a.track)}° (${cardinal(a.track)})` : null);
     if (a.vr) add('Vario', `${a.vr > 0 ? 'Subiendo' : 'Bajando'} ${fmt.num(Math.abs(a.vr) * 0.3048)} m/min`);
     if (live) add('Distancia a ti', `${fmt.num(live.dist / 1000, 1)} km`);
     add('Operador', a.op);
-    add('Código ICAO', a.hex.toUpperCase());
-    add('Squawk', a.squawk && a.emergency && a.emergency !== 'none' ? `${a.squawk} · emergencia: ${a.emergency}` : a.squawk);
-    const link = el('a', 'btn ghost', 'Ver ruta en adsb.lol');
+    add('Código ICAO', a.hex.toUpperCase(), true);
+    add('Squawk', a.squawk, true);
+    if (a.emergency && a.emergency !== 'none') add('Emergencia', a.emergency);
+    const link = el('a', 'btn', 'Ver ruta en adsb.lol');
     link.href = `https://globe.adsb.lol/?icao=${encodeURIComponent(a.hex)}`;
     link.target = '_blank'; link.rel = 'noopener';
     actions.append(link);
   }
 
   if (ctx.arMode && p && p.alt > -1) {
-    const b = el('button', 'btn ghost', 'Calibrar: lo tengo en el centro');
+    const b = el('button', 'btn', 'Lo tengo en el centro: calibrar');
     b.title = 'Si apuntas al objeto real y lo centras en la retícula, AboveUs corrige la brújula';
     b.addEventListener('click', () => ctx.onCalibrate(obj));
     actions.append(b);

@@ -1,4 +1,6 @@
 import '@fontsource-variable/ibm-plex-sans';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/500.css';
 import './app.css';
 import geomagnetism from 'geomagnetism';
 import { loadCatalog, eqjToEnu, solarSystem, sunAltitude, refract, azAltFromEnu, enuFromAzAlt, bvColor } from './astro.js';
@@ -102,6 +104,7 @@ function resize() {
   S.W = window.innerWidth; S.H = window.innerHeight;
   canvas.width = Math.round(S.W * S.dpr); canvas.height = Math.round(S.H * S.dpr);
   canvas.style.width = S.W + 'px'; canvas.style.height = S.H + 'px';
+  S.tapeTop = Math.max(0, parseFloat(getComputedStyle($('.hud')).paddingTop) - 44);
 }
 window.addEventListener('resize', resize);
 resize();
@@ -273,15 +276,15 @@ function drawGround() {
     enuFromAzAlt(az, 0, tmp);
     if (project(tmp, P) && Math.abs(P[0]) < 4 * S.W) { started ? g.lineTo(P[0], P[1]) : g.moveTo(P[0], P[1]); started = true; } else started = false;
   }
-  g.strokeStyle = 'rgba(255,214,140,.55)'; g.lineWidth = 1.2; g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 1; g.stroke();
   // cardinal points
   const names = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
   g.textAlign = 'center';
   names.forEach((nm, i) => {
     enuFromAzAlt(i * 45, 0, tmp);
     if (project(tmp, P) && onScreen(P, 0)) {
-      g.font = i % 2 ? '600 12px system-ui, sans-serif' : '700 16px system-ui, sans-serif';
-      g.fillStyle = nm === 'N' ? '#ff8f70' : 'rgba(255,222,170,.95)';
+      g.font = i % 2 ? '600 12px "IBM Plex Sans Variable", system-ui, sans-serif' : '700 16px "IBM Plex Sans Variable", system-ui, sans-serif';
+      g.fillStyle = nm === 'N' ? '#e9c483' : 'rgba(255,255,255,.85)';
       g.fillText(nm, P[0], P[1] + (i % 2 ? 16 : 20));
     }
   });
@@ -298,8 +301,8 @@ function drawGrid() {
   };
   for (let alt = 15; alt < 90; alt += 15) poly(az => enuFromAzAlt(az, alt, tmp), 0, 360, 3);
   for (let az = 0; az < 360; az += 30) poly(alt => enuFromAzAlt(az, alt, tmp), 0, 88, 3);
-  g.fillStyle = 'rgba(140,180,255,.5)'; g.font = '10px system-ui, sans-serif';
-  for (let alt = 15; alt < 90; alt += 15) { enuFromAzAlt(Math.round(curAz() / 30) * 30, alt, tmp); if (project(tmp, P) && onScreen(P, 0)) g.fillText(alt + '°', P[0] + 3, P[1] - 3); }
+  g.fillStyle = 'rgba(140,180,255,.5)'; g.font = '10px "IBM Plex Sans Variable", system-ui, sans-serif';
+  for (let alt = 15; alt < 90; alt += 15) { enuFromAzAlt(Math.round(curAz().az / 30) * 30, alt, tmp); if (project(tmp, P) && onScreen(P, 0)) g.fillText(alt + '°', P[0] + 3, P[1] - 3); }
 }
 
 function curAz() {
@@ -327,11 +330,11 @@ function drawConstellations() {
   for (const c of sky.const) {
     eqToEnu(c.cv, 0, a);
     if (a[2] < -0.05 || !project(a, P) || !onScreen(P, 0)) continue;
-    const text = c.es.toUpperCase();
-    g.font = '500 11px system-ui, sans-serif';
+    const text = c.es;
+    g.font = '12px "IBM Plex Sans Variable", system-ui, sans-serif';
     const w = g.measureText(text).width;
     if (!labelFree(P[0] - w / 2, P[1], w, 12)) continue;
-    g.fillStyle = 'rgba(150,190,255,.62)';
+    g.fillStyle = 'rgba(160,180,215,.6)';
     g.fillText(text, P[0], P[1]);
     S.picks.push({ x: P[0], y: P[1] - 4, r: Math.max(14, w / 2), prio: 0, obj: { kind: 'const', c } });
   }
@@ -367,7 +370,7 @@ function drawStars() {
     const n = names[String(s[4])];
     S.picks.push({ x: P[0], y: P[1], r: r + 2, prio: n && (n.n || n.es) ? 2.2 - s[2] * 0.2 : 0.5 - s[2] * 0.1, obj: { kind: 'star', i } });
     if (store.layers.labels && n && (n.es || n.n) && s[2] < labelMag) {
-      label(n.es || n.n, P[0] + r + 4, P[1] + 4, camera ? 'rgba(255,255,255,.92)' : 'rgba(225,232,255,.85)', '500 12px system-ui, sans-serif');
+      label(n.es || n.n, P[0] + r + 4, P[1] + 4, camera ? 'rgba(255,255,255,.92)' : 'rgba(225,232,255,.85)', '500 12px "IBM Plex Sans Variable", system-ui, sans-serif');
     }
   }
 }
@@ -386,7 +389,7 @@ function drawDso() {
     else g.rect(P[0] - 4, P[1] - 4, 8, 8);
     g.stroke(); g.setLineDash([]);
     S.picks.push({ x: P[0], y: P[1], r: 10, prio: 1.2, obj: { kind: 'dso', d } });
-    if (store.layers.labels && (d.m < 5.5 || lim > 8.5)) label(d.n && d.n.length < 24 ? d.n : d.id, P[0] + 8, P[1] + 4, 'rgba(255,190,230,.85)', '11px system-ui, sans-serif');
+    if (store.layers.labels && (d.m < 5.5 || lim > 8.5)) label(d.n && d.n.length < 24 ? d.n : d.id, P[0] + 8, P[1] + 4, 'rgba(255,190,230,.85)', '11px "IBM Plex Sans Variable", system-ui, sans-serif');
   }
 }
 
@@ -412,7 +415,7 @@ function drawBodies() {
       if (b.id === 'Saturn') { g.strokeStyle = b.color; g.lineWidth = 1.2; g.beginPath(); g.ellipse(P[0], P[1], r * 2.2, r * 0.8, -0.35, 0, Math.PI * 2); g.stroke(); }
     }
     S.picks.push({ x: P[0], y: P[1], r: r + 6, prio: 6, obj: { kind: 'body', id: b.id } });
-    if (store.layers.labels) label(b.es, P[0] + r + 6, P[1] + 4, '#ffe6a8', '600 13px system-ui, sans-serif', true);
+    if (store.layers.labels) label(b.es, P[0] + r + 6, P[1] + 4, '#ffe6a8', '600 13px "IBM Plex Sans Variable", system-ui, sans-serif', true);
   }
 }
 
@@ -465,7 +468,7 @@ function drawSats(now) {
     const near = Math.hypot(P[0] - S.cx, P[1] - S.cy) < center;
     if (m.group === 'stations' || (m.group === 'visual' && near) || (near && m.group !== 'starlink') || (m.group === 'starlink' && near && S.zoom * 70 / S.fov > 1.5)) {
       const name = m.norad === 25544 ? 'ISS' : m.name.replace(/ \(.*\)$/, '');
-      label(name, P[0] + 8, P[1] - 4, sty.c, m.group === 'stations' ? '700 13px system-ui, sans-serif' : '11px system-ui, sans-serif', m.group === 'stations');
+      label(name, P[0] + 8, P[1] - 4, sty.c, m.group === 'stations' ? '700 13px "IBM Plex Sans Variable", system-ui, sans-serif' : '11px "IBM Plex Sans Variable", system-ui, sans-serif', m.group === 'stations');
     }
   }
 }
@@ -492,8 +495,8 @@ function drawPlanes(now) {
     g.restore();
     S.picks.push({ x: P[0], y: P[1], r: 16, prio: 6.5, obj: { kind: 'plane', a } });
     if (store.layers.labels) {
-      const alt = a.altFt != null ? ` · ${fmt.num(a.altFt * 0.3048 / 1000, 1)} km` : '';
-      label(`${a.flight || a.reg || a.hex.toUpperCase()}${alt}`, P[0] + 11, P[1] + 4, emer ? '#ff8080' : '#b8ffc6', '600 11px system-ui, sans-serif', true);
+      const alt = '';
+      label(`${a.flight || a.reg || a.hex.toUpperCase()}${alt}`, P[0] + 11, P[1] + 4, emer ? '#ff8080' : '#b8ffc6', '600 11px "IBM Plex Sans Variable", system-ui, sans-serif', true);
     }
   }
 }
@@ -503,7 +506,7 @@ function drawSelection() {
   if (!sel) return;
   if (sel.kind === 'sat' && S.satTrack && S.satTrack.idx === sel.idx) {
     const pts = S.satTrack.pts, v = [0, 0, 0];
-    g.strokeStyle = 'rgba(255,211,107,.6)'; g.setLineDash([4, 5]); g.lineWidth = 1.5; g.beginPath();
+    g.strokeStyle = 'rgba(233,196,131,.6)'; g.setLineDash([4, 5]); g.lineWidth = 1.5; g.beginPath();
     let st = false;
     for (let i = 0; i < pts.length; i += 3) {
       v[0] = pts[i]; v[1] = pts[i + 1]; v[2] = pts[i + 2];
@@ -514,7 +517,7 @@ function drawSelection() {
   if (sel.kind === 'const') {
     // highlight its lines
     const a = [0, 0, 0], b = [0, 0, 0];
-    g.strokeStyle = 'rgba(255,214,140,.9)'; g.lineWidth = 2; g.beginPath();
+    g.strokeStyle = 'rgba(233,196,131,.9)'; g.lineWidth = 2; g.beginPath();
     for (const seg of sel.c.lv) for (let i = 1; i < seg.length; i++) {
       eqToEnu(seg[i - 1], 0, a); eqToEnu(seg[i], 0, b);
       if (project(a, P) && project(b, P2)) { g.moveTo(P[0], P[1]); g.lineTo(P2[0], P2[1]); }
@@ -533,7 +536,7 @@ function drawTarget() {
   const inFront = project(v, P);
   if (inFront && onScreen(P, -30)) {
     const pulse = 18 + Math.sin(performance.now() / 300) * 2;
-    g.strokeStyle = '#ffd38a'; g.lineWidth = 2;
+    g.strokeStyle = '#e9c483'; g.lineWidth = 2;
     g.beginPath(); g.arc(P[0], P[1], pulse, 0, Math.PI * 2); g.stroke();
     return;
   }
@@ -544,12 +547,12 @@ function drawTarget() {
   const k = Math.min(hw / Math.abs(Math.cos(ang) || 1e-6), hh / Math.abs(Math.sin(ang) || 1e-6));
   const x = S.cx + Math.cos(ang) * k, y = S.cy + Math.sin(ang) * k;
   g.save(); g.translate(x, y); g.rotate(ang);
-  g.fillStyle = '#ffd38a';
+  g.fillStyle = '#e9c483';
   g.beginPath(); g.moveTo(16, 0); g.lineTo(-8, -11); g.lineTo(-3, 0); g.lineTo(-8, 11); g.closePath(); g.fill();
   g.restore();
   const { alt } = azAltFromEnu(v);
-  g.font = '600 12px system-ui, sans-serif'; g.textAlign = 'center';
-  g.fillStyle = '#ffd38a';
+  g.font = '600 12px "IBM Plex Sans Variable", system-ui, sans-serif'; g.textAlign = 'center';
+  g.fillStyle = '#e9c483';
   g.fillText(alt < 0 ? 'bajo el horizonte' : targetName(t), x - Math.cos(ang) * 30, y - Math.sin(ang) * 30 + 4);
   g.textAlign = 'left';
 }
@@ -565,23 +568,53 @@ function targetName(t) {
 }
 
 function drawReticle() {
-  const g = ctx2d, a = S.aim;
-  g.strokeStyle = a ? 'rgba(255,211,138,.85)' : 'rgba(255,255,255,.45)'; g.lineWidth = 1.2;
-  g.beginPath(); g.arc(S.cx, S.cy, 9, 0, Math.PI * 2); g.stroke();
-  if (!a) return;
-  // highlight the aimed object: soft halo, ring and a thin leader to the reticle
-  const r = Math.max(16, a.r + 9), pulse = 1 + Math.sin(performance.now() / 260) * 0.06;
-  const halo = g.createRadialGradient(a.x, a.y, r * 0.4, a.x, a.y, r * 2.2);
-  halo.addColorStop(0, 'rgba(255,211,138,.28)'); halo.addColorStop(1, 'rgba(255,211,138,0)');
-  g.fillStyle = halo; g.beginPath(); g.arc(a.x, a.y, r * 2.2, 0, Math.PI * 2); g.fill();
-  g.strokeStyle = '#ffd38a'; g.lineWidth = 2;
-  g.beginPath(); g.arc(a.x, a.y, r * pulse, 0, Math.PI * 2); g.stroke();
-  const d = Math.hypot(a.x - S.cx, a.y - S.cy);
-  if (d > r + 12) {
-    const ux = (a.x - S.cx) / d, uy = (a.y - S.cy) / d;
-    g.strokeStyle = 'rgba(255,211,138,.5)'; g.lineWidth = 1;
-    g.beginPath(); g.moveTo(S.cx + ux * 11, S.cy + uy * 11); g.lineTo(a.x - ux * r, a.y - uy * r); g.stroke();
+  const g = ctx2d, a = S.aim, cx = S.cx, cy = S.cy;
+  // thin crosshair with an open centre, outlined so it reads over the camera image
+  const seg = [[6, 0, 15, 0], [-6, 0, -15, 0], [0, 6, 0, 15], [0, -6, 0, -15]];
+  for (const [w, c] of [[3, 'rgba(0,0,0,.45)'], [1.25, a ? '#e9c483' : 'rgba(255,255,255,.8)']]) {
+    g.strokeStyle = c; g.lineWidth = w; g.beginPath();
+    for (const [x0, y0, x1, y1] of seg) { g.moveTo(cx + x0, cy + y0); g.lineTo(cx + x1, cy + y1); }
+    g.stroke();
   }
+  if (!a) return;
+  // corner brackets around the aimed object
+  const h = Math.max(12, a.r + 7), l = Math.max(5, h * 0.45);
+  for (const [w, c] of [[3, 'rgba(0,0,0,.4)'], [1.5, '#e9c483']]) {
+    g.strokeStyle = c; g.lineWidth = w; g.beginPath();
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const x = a.x + sx * h, y = a.y + sy * h;
+      g.moveTo(x - sx * l, y); g.lineTo(x, y); g.lineTo(x, y - sy * l);
+    }
+    g.stroke();
+  }
+}
+
+// compass tape along the top edge
+function drawTape() {
+  if (!S.V) return;
+  const g = ctx2d, y0 = S.tapeTop || 0, H = 36, B = 72, W = S.W, cx = W / 2;
+  const { az } = curAz(), ppd = Math.max(4, W / 100);
+  g.fillStyle = 'rgba(10,12,17,.93)'; g.fillRect(0, 0, W, y0 + B);
+  g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(0, y0 + B - 1, W, 1);
+  const span = cx / ppd + 5, names = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+  g.textAlign = 'center';
+  for (let d = Math.ceil((az - span) / 5) * 5; d <= az + span; d += 5) {
+    const x = cx + (d - az) * ppd, n = ((d % 360) + 360) % 360;
+    const major = n % 15 === 0, card = n % 45 === 0;
+    g.fillStyle = card ? 'rgba(255,255,255,.7)' : major ? 'rgba(255,255,255,.4)' : 'rgba(255,255,255,.2)';
+    g.fillRect(Math.round(x), y0 + H - (card ? 11 : major ? 8 : 5), 1, card ? 11 : major ? 8 : 5);
+    if (card) {
+      g.font = "600 13px 'IBM Plex Sans Variable', system-ui, sans-serif";
+      g.fillStyle = n === 0 ? '#e9c483' : '#e8ebf1';
+      g.fillText(names[n / 45], x, y0 + 17);
+    } else if (major) {
+      g.font = "11px 'IBM Plex Mono', ui-monospace, monospace";
+      g.fillStyle = 'rgba(232,235,241,.5)';
+      g.fillText(String(n), x, y0 + 16);
+    }
+  }
+  g.textAlign = 'left';
+  g.fillStyle = '#e9c483'; g.fillRect(Math.round(cx) - 1, y0 + H - 14, 2, 14);
 }
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
@@ -595,17 +628,17 @@ function aimName(o) {
   return targetName(o);
 }
 function aimFacts(o) {
-  if (o.kind === 'body') { const b = S.bodies.find(x => x.id === o.id); return [b.kind === 'planet' ? 'Planeta' : b.kind === 'moon' ? 'Luna' : 'Estrella', b.mag != null ? `mag ${fmt.num(b.mag, 1)}` : 'No la mires directamente']; }
-  if (o.kind === 'star') { const s = S.sky.stars[o.i], n = S.sky.names[String(s[4])] || {}; const c = S.sky.constById.get(n.c); return ['Estrella', `mag ${fmt.num(s[2], 1)}${c ? ' · ' + c.es : ''}`]; }
-  if (o.kind === 'const') return ['Constelación', o.c.la];
-  if (o.kind === 'dso') return ['Cielo profundo', `${o.d.t || ''}${o.d.m != null ? ' · mag ' + fmt.num(o.d.m, 1) : ''}`];
+  if (o.kind === 'body') { const b = S.bodies.find(x => x.id === o.id); return b.kind === 'sun' ? 'No lo mires directamente' : `${b.kind === 'planet' ? 'Planeta' : 'Luna'}, magnitud ${fmt.num(b.mag, 1)}`; }
+  if (o.kind === 'star') { const s = S.sky.stars[o.i], n = S.sky.names[String(s[4])] || {}; const c = S.sky.constById.get(n.c); return `${c ? 'Estrella de ' + c.es : 'Estrella'}, magnitud ${fmt.num(s[2], 1)}`; }
+  if (o.kind === 'const') return `Constelación, ${o.c.la}`;
+  if (o.kind === 'dso') { const t = o.d.t ? o.d.t[0].toUpperCase() + o.d.t.slice(1) : 'Cielo profundo'; return o.d.m != null ? `${t}, magnitud ${fmt.num(o.d.m, 1)}` : t; }
   if (o.kind === 'sat') {
     const m = S.satMeta[o.idx], l = satLive(o.idx);
-    const k = { stations: 'Estación espacial', visual: 'Satélite', starlink: 'Starlink', gnss: 'Navegación' }[m.group] || 'Satélite';
-    return [k, l ? `${fmt.num(l.height)} km · ${l.lit ? 'iluminado' : 'en sombra'}` : ''];
+    const k = { stations: 'Estación espacial', visual: 'Satélite', starlink: 'Starlink', gnss: 'Satélite de navegación' }[m.group] || 'Satélite';
+    return l ? `${k} a ${fmt.num(l.height)} km, ${l.lit ? 'iluminado' : 'en sombra'}` : k;
   }
-  if (o.kind === 'plane') { const a = o.a; return ['Avión', [a.type, a.altFt != null ? `${fmt.num(a.altFt * 0.3048 / 1000, 1)} km` : null, a.gs ? `${fmt.num(a.gs * 1.852)} km/h` : null].filter(Boolean).join(' · ')]; }
-  return ['', ''];
+  if (o.kind === 'plane') { const a = o.a; const alt = a.altFt != null ? ` a ${fmt.num(a.altFt * 0.3048 / 1000, 1)} km` : ''; return `${a.type || 'Avión'}${alt}${a.gs ? `, ${fmt.num(a.gs * 1.852)} km/h` : ''}`; }
+  return '';
 }
 const aimEl = $('#aim');
 function updateAim(now) {
@@ -630,10 +663,8 @@ function updateAim(now) {
   }
   if (best && now - (S.aimT || 0) > 500) {
     S.aimT = now;
-    const [k, m] = aimFacts(best.obj);
-    aimEl.querySelector('.aim-k').textContent = k;
     aimEl.querySelector('.aim-n').textContent = aimName(best.obj);
-    aimEl.querySelector('.aim-m').textContent = m;
+    aimEl.querySelector('.aim-m').textContent = aimFacts(best.obj);
   }
   aimEl.classList.toggle('show', !hide);
 }
@@ -654,7 +685,7 @@ function runAutoCal(now) {
       const before = store.fovCam;
       store.fovCam = Math.round((first ? deg : before + (deg - before) * 0.3) * 2) / 2;
       save(); syncSettings();
-      if (first && Math.abs(store.fovCam - before) >= 1) toast(`Campo de visión ajustado automáticamente: ${store.fovCam}°`);
+      if (first && Math.abs(store.fovCam - before) >= 1) toast(`Campo de visión ajustado a ${store.fovCam}°`);
     },
     onHeading: (d, name) => {
       store.calib = clamp(((store.calib + d + 540) % 360) - 180, -180, 180);
@@ -691,21 +722,19 @@ function frame(t) {
   drawTarget();
   updateAim(t);
   drawReticle();
+  drawTape();
   runAutoCal(t);
   if (t - (S.statusT || 0) > 250) { S.statusT = t; updateStatus(); }
 }
 
-// ---------- status bar ----------
+// ---------- readout ----------
 function updateStatus() {
-  const el = $('#status');
-  if (!el || !S.V) return;
+  if (!S.V) return;
   const { az, alt } = curAz();
-  const loc = S.loc === 'gps' ? `GPS ±${Math.round(S.locAcc || 0)} m` : S.loc === 'manual' ? 'Ubic. manual' : 'Ubic. aproximada';
-  el.querySelector('.dir').textContent = `${cardinal(az)} ${Math.round(az)}° · ${Math.round(alt)}°`;
-  el.querySelector('.loc').textContent = loc;
-  const warn = $('#compassWarn');
-  const bad = S.mode === 'ar' && orient.accuracy != null && (orient.accuracy < 0 || orient.accuracy > 25);
-  warn.hidden = !bad;
+  $('#az').textContent = `${Math.round((az + 360) % 360)}° ${cardinal(az)}`;
+  $('#alt').textContent = `${alt >= 0 ? '+' : ''}${Math.round(alt)}°`;
+  $('#locNow').textContent = S.loc === 'gps' ? `GPS, precisión ${Math.round(S.locAcc || 0)} m` : S.loc === 'manual' ? `${fmt.num(S.lat, 3)}, ${fmt.num(S.lon, 3)}` : 'Aproximada (Madrid)';
+  $('#calState').hidden = !(S.mode === 'ar' && orient.accuracy != null && (orient.accuracy < 0 || orient.accuracy > 25));
 }
 
 // ---------- interaction ----------
@@ -884,7 +913,7 @@ function searchIndex() {
     if (m.norad !== 25544 && /^ISS[ (]/.test(m.name)) return; // modules of the same station
     if (m.group === 'stations' || m.group === 'visual') list.push({ name: m.norad === 25544 ? 'ISS, Estación Espacial Internacional' : m.name, kind: m.group === 'stations' ? 'Estación espacial' : 'Satélite', obj: { kind: 'sat', idx }, rank: m.norad === 25544 ? 0 : 2 });
   });
-  sky.stars.forEach((s, i) => { const n = sky.names[String(s[4])]; if (n && (n.n || n.es)) list.push({ name: n.es || n.n, alt: n.n, kind: `Estrella · mag ${s[2].toFixed(1)}`, obj: { kind: 'star', i }, rank: 1 + s[2] / 10 }); });
+  sky.stars.forEach((s, i) => { const n = sky.names[String(s[4])]; if (n && (n.n || n.es)) list.push({ name: n.es || n.n, alt: n.n, kind: `Estrella, magnitud ${fmt.num(s[2], 1)}`, obj: { kind: 'star', i }, rank: 1 + s[2] / 10 }); });
   for (const c of sky.const) list.push({ name: c.es, alt: c.la, kind: 'Constelación', obj: { kind: 'const', c }, rank: 1.5 });
   for (const d of sky.dso) list.push({ name: d.n ? `${d.n} (${d.id})` : d.id, alt: d.ngc, kind: d.t, obj: { kind: 'dso', d }, rank: 2 + d.m / 20 });
   S.searchIdx = { sats: S.satMeta.length, list };
@@ -902,9 +931,10 @@ function renderSearch(q) {
     const li = document.createElement('li');
     const btn = document.createElement('button');
     const n = document.createElement('span'); n.className = 'r-name'; n.textContent = it.name;
-    const k = document.createElement('span'); k.className = 'r-kind';
-    k.textContent = `${it.kind}${alt == null ? ' · bajo el horizonte' : alt < 0 ? ' · bajo el horizonte' : ` · ${Math.round(alt)}° de altura`}`;
-    btn.append(n, k);
+    const h = document.createElement('span'); const up = alt != null && alt >= 0;
+    h.className = up ? 'r-alt' : 'r-alt below'; h.textContent = up ? `${Math.round(alt)}°` : 'Bajo el horizonte';
+    const k = document.createElement('span'); k.className = 'r-kind'; k.textContent = it.kind || '';
+    btn.append(n, h, k);
     btn.addEventListener('click', () => { closePanels(); select(it.obj); S.target = it.obj; lookAt(it.obj); });
     li.append(btn); ul.append(li);
   });
@@ -912,11 +942,11 @@ function renderSearch(q) {
 }
 $('#q').addEventListener('input', e => renderSearch(e.target.value));
 
-// ---------- toasts ----------
+// ---------- messages ----------
 let toastTimer;
 function toast(msg) {
-  const t = $('#toast');
-  t.textContent = msg; t.classList.add('show');
+  const t = $('#banner');
+  t.querySelector('span').textContent = msg; t.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 4200);
 }
 
@@ -924,7 +954,7 @@ function toast(msg) {
 function setMode(mode) {
   S.mode = mode;
   document.body.dataset.mode = mode;
-  $('#modeBtn').textContent = mode === 'ar' ? 'Modo manual' : 'Modo AR';
+  $('#modeBtn span').textContent = mode === 'ar' ? 'Mover' : 'Cámara';
   $('#modeBtn').setAttribute('aria-label', mode === 'ar' ? 'Cambiar a modo manual' : 'Cambiar a realidad aumentada');
   if (mode !== 'ar') { S.wantAR = false; stopCamera(); S.zoom = 1; video.style.transform = ''; }
 }
@@ -957,7 +987,8 @@ $('#modeBtn').addEventListener('click', async () => {
 
 // Device without orientation sensors (desktop): make manual the obvious choice.
 const touch = matchMedia('(pointer: coarse)').matches;
-if (!touch) { $('#startManual').classList.replace('ghost', 'primary'); $('#startAR').classList.replace('primary', 'ghost'); $('#startManual').after($('#startAR')); }
+document.body.classList.toggle('desk', !touch);
+$('#startDesk').addEventListener('click', () => $('#startManual').click());
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) planes.stop(); else if (store.layers.aircraft) planes.start();
