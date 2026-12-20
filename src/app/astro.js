@@ -5,7 +5,7 @@ const D2R = Math.PI / 180;
 export const R2D = 180 / Math.PI;
 
 export async function loadCatalog() {
-  const res = await fetch('/data/sky.json');
+  const res = await fetch('/data/sky.json?v=2');
   if (!res.ok) throw new Error('No se pudo cargar el catálogo de estrellas');
   const sky = await res.json();
   const n = sky.stars.length;

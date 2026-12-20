@@ -83,7 +83,7 @@ export function renderInfo(root, obj, ctx) {
     add('Catálogos', [`HIP ${s[4]}`, n.hd].filter(Boolean).join(' · '));
     const circ = Math.abs(s[1]) > 90 - Math.abs(ctx.lat) && Math.sign(s[1]) === Math.sign(ctx.lat);
     if (circ) add('Visibilidad', 'Circumpolar: nunca se pone desde aquí');
-    if (n.es || n.n) wikiTitles = [n.es || n.n, `${n.es || n.n} (estrella)`, n.n];
+    if (n.w) wikiTitles = [n.w];
   } else if (obj.kind === 'const') {
     const c = obj.c;
     kicker.textContent = 'Constelación';
@@ -92,7 +92,7 @@ export function renderInfo(root, obj, ctx) {
     add('Posición del centro', posText);
     const stars = sky.stars.filter(s => (sky.names[String(s[4])] || {}).c === c.id && s[2] < 3.5).slice(0, 5);
     add('Estrellas principales', stars.map(s => { const n = sky.names[String(s[4])]; return n.es || n.n || `${n.b || ''} ${c.gen}`.trim(); }).join(', ') || null);
-    wikiTitles = [`${c.es} (constelación)`, `${c.la} (constelación)`, c.es];
+    wikiTitles = c.w ? [c.w] : [];
   } else if (obj.kind === 'dso') {
     const d = obj.d;
     kicker.textContent = 'Cielo profundo';
@@ -105,7 +105,7 @@ export function renderInfo(root, obj, ctx) {
     const con = constellationAt(d.ra / 15, d.de);
     add('Constelación', con ? (sky.constById.get(con) || {}).es : null);
     add('Cómo verlo', d.m < 5 ? 'A simple vista en cielos oscuros' : d.m < 8 ? 'Con prismáticos' : 'Con telescopio');
-    wikiTitles = [d.n, d.en, `Messier ${d.id.slice(1)}`, d.ngc];
+    wikiTitles = d.w ? [d.w] : [];
   } else if (obj.kind === 'body') {
     const b = ctx.bodies.find(x => x.id === obj.id) || obj;
     kicker.textContent = b.kind === 'sun' ? 'Estrella · Sistema solar' : b.kind === 'moon' ? 'Satélite natural' : 'Planeta';

@@ -69,12 +69,18 @@ TYPES = {'gg': 'galaxia', 's': 'galaxia espiral', 'sd': 'galaxia espiral', 'sb':
          'i': 'galaxia irregular', 'l': 'galaxia lenticular', 'oc': 'cúmulo abierto', 'gc': 'cúmulo globular', 'pn': 'nebulosa planetaria',
          'en': 'nebulosa de emisión', 'rn': 'nebulosa de reflexión', 'bn': 'nebulosa', 'snr': 'resto de supernova',
          'dn': 'nebulosa oscura', 'sfr': 'región de formación estelar', 'pos': 'asterismo', 'ds': 'estrella doble', 'ast': 'asterismo'}
+# Common Spanish names for those the source only has in English (by Messier id).
+ES_BY_ID = {'M7': 'Cúmulo de Ptolomeo', 'M13': 'Gran Cúmulo de Hércules', 'M24': 'Nube estelar de Sagitario',
+            'M33': 'Galaxia del Triángulo', 'M44': 'Cúmulo del Pesebre', 'M51': 'Galaxia del Remolino', 'M64': 'Galaxia del Ojo Negro',
+            'M73': None, 'M77': 'Cetus A', 'M81': 'Galaxia de Bode', 'M83': 'Molinillo Austral', 'M87': 'Virgo A',
+            'M94': 'Galaxia del Ojo de Gato', 'M101': 'Galaxia del Molinete', 'M102': 'Galaxia del Huso', 'M104': 'Galaxia del Sombrero'}
 dsos = []
 for f in messier_in:
     p = f['properties']
     lon, lat = f['geometry']['coordinates']
     alt = clean(p.get('alt'))
-    dsos.append({'id': p['name'], 'ngc': clean(p.get('desig')), 'n': ES.get(alt, alt), 'en': alt,
+    name = ES_BY_ID[p['name']] if p['name'] in ES_BY_ID else ES.get(alt, alt)
+    dsos.append({'id': p['name'], 'ngc': clean(p.get('desig')), 'n': name, 'en': alt,
                  't': TYPES.get(p.get('type'), p.get('type')), 'm': p.get('mag'), 'd': p.get('dim'),
                  'ra': ra(lon), 'de': round(lat, 4)})
 
