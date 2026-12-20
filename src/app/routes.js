@@ -16,6 +16,9 @@ const CITY_ES = {
   Dublin: 'Dublín', Edinburgh: 'Edimburgo', Luxembourg: 'Luxemburgo', Bucharest: 'Bucarest', Basel: 'Basilea',
   Seville: 'Sevilla', Saragossa: 'Zaragoza', Corunna: 'A Coruña', 'A Coruna': 'A Coruña', Majorca: 'Mallorca',
   'Palma De Mallorca': 'Palma', 'Palma de Mallorca': 'Palma', Tenerife: 'Tenerife', Antwerp: 'Amberes', Hanover: 'Hannover',
+  Bogota: 'Bogotá', Medellin: 'Medellín', 'Panama City': 'Ciudad de Panamá', Asuncion: 'Asunción', Cancun: 'Cancún', Havana: 'La Habana',
+  'Santo Domingo': 'Santo Domingo', 'San Jose': 'San José', 'Rio De Janeiro': 'Río de Janeiro', 'Rio de Janeiro': 'Río de Janeiro', Montreal: 'Montreal',
+  Marrakech: 'Marrakech', Tunis: 'Túnez', Casablanca: 'Casablanca', Amsterdam: 'Ámsterdam', Berlin: 'Berlín', Dusseldorf: 'Düsseldorf',
   Beijing: 'Pekín', Tokyo: 'Tokio', Singapore: 'Singapur', 'Cape Town': 'Ciudad del Cabo', Dubai: 'Dubái', Doha: 'Doha',
 };
 const city = ap => CITY_ES[ap.municipality] || ap.municipality || ap.name;

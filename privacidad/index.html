@@ -3,11 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Política de privacidad · AboveUs</title>
-  <meta name="description" content="Qué datos usa AboveUs y por qué: la cámara y los sensores no salen de tu dispositivo, sin cookies ni analítica.">
+  <title>Política de privacidad | AboveUs</title>
+  <meta name="description" content="Qué datos usa AboveUs: la cámara y los sensores no salen de tu dispositivo, los aviones se buscan con tu posición redondeada a unos 10 km y la analítica es opcional.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="https://aboveus.aminox.dev/privacidad/">
-  <meta name="theme-color" content="#03050d">
+  <meta name="theme-color" content="#060b16">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta property="og:site_name" content="AboveUs">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://aboveus.aminox.dev/privacidad/">
+  <meta property="og:title" content="Política de privacidad | AboveUs">
+  <meta property="og:description" content="Qué datos usa AboveUs: la cámara y los sensores no salen de tu dispositivo, los aviones se buscan con tu posición redondeada a unos 10 km y la analítica es opcional.">
+  <meta property="og:image" content="https://aboveus.aminox.dev/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Captura de AboveUs con Júpiter señalado en el cielo nocturno y el título ¿Qué es esa luz?">
+  <meta property="og:locale" content="es_ES">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    "itemListElement": [
+      {
+        "@type": "ListItem",
+        "position": 1,
+        "name": "AboveUs",
+        "item": "https://aboveus.aminox.dev/"
+      },
+      {
+        "@type": "ListItem",
+        "position": 2,
+        "name": "Privacidad",
+        "item": "https://aboveus.aminox.dev/privacidad/"
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <header class="nav">
@@ -19,30 +54,70 @@
   </header>
   <main class="doc">
     <h1>Privacidad</h1>
-    <p class="updated">Última actualización: 19 de diciembre de 2026</p>
-    <p>AboveUs está diseñada para funcionar con los mínimos datos posibles. No hay registro, cuentas, publicidad, cookies ni herramientas de analítica o seguimiento.</p>
+    <p class="updated">Última actualización: 20 de diciembre de 2026</p>
+    <p>AboveUs está diseñada para funcionar con los mínimos datos posibles. No hay registro, cuentas ni publicidad, y no vendemos ni cedemos datos. La única analítica es Google Analytics, que solo se activa si la aceptas.</p>
+
     <h2>Responsable</h2>
-    <p>Amin Tahtah Toumi · <a href="mailto:amintahtahtoumi@gmail.com">amintahtahtoumi@gmail.com</a>. Más datos en el <a href="/aviso-legal/">aviso legal</a>.</p>
-    <h2>Qué usa la aplicación y dónde</h2>
+    <p>Amin Tahtah Toumi, <a href="mailto:amintahtahtoumi@gmail.com">amintahtahtoumi@gmail.com</a>. Más datos en el <a href="/aviso-legal/">aviso legal</a>.</p>
+
+    <h2>Lo que no sale de tu dispositivo</h2>
     <table>
       <thead><tr><th>Dato</th><th>Para qué</th><th>¿Sale de tu dispositivo?</th></tr></thead>
       <tbody>
-        <tr><td>Imagen de la cámara</td><td>Mostrarla de fondo en la realidad aumentada</td><td>No. No se graba ni se envía.</td></tr>
+        <tr><td>Imagen de la cámara</td><td>Mostrarla de fondo y calibrar la brújula y el campo de visión con lo que se ve</td><td>No. Se procesa en el navegador, no se graba ni se envía.</td></tr>
         <tr><td>Sensores de orientación</td><td>Saber hacia dónde apuntas</td><td>No.</td></tr>
         <tr><td>Ubicación precisa</td><td>Calcular las posiciones del cielo y de los satélites</td><td>No. Los cálculos se hacen en el navegador.</td></tr>
-        <tr><td>Ubicación redondeada (~10 km)</td><td>Pedir los aviones cercanos</td><td>Sí, a nuestro servidor, que la reenvía a adsb.lol (o adsb.fi si no responde) para obtener los vuelos de la zona.</td></tr>
         <tr><td>Preferencias (capas, calibración, ubicación manual)</td><td>Recordar tus ajustes</td><td>No. Se guardan en el almacenamiento local de tu navegador y puedes borrarlas desde su configuración.</td></tr>
       </tbody>
     </table>
-    <h2>Servidor y terceros</h2>
-    <p>Como cualquier web, el servidor recibe la dirección IP y los datos técnicos de cada petición para poder responderla. Se conservan solo en los registros técnicos del proxy durante un tiempo limitado, para la seguridad y el funcionamiento del servicio, y no se usan para identificarte ni se ceden. La web está protegida por Cloudflare, que actúa como intermediario de red.</p>
-    <p>Las órbitas de los satélites se obtienen de CelesTrak y los aviones de adsb.lol a través de nuestro servidor, que guarda en caché las respuestas: esos servicios no reciben tu IP. Al abrir la ficha de un objeto, tu navegador consulta directamente la API de Wikipedia (Fundación Wikimedia) para mostrar su descripción y su imagen; Wikipedia recibe entonces tu IP y el nombre del objeto, según su <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy" rel="noopener">política de privacidad</a>. Los enlaces externos (Wikipedia, adsb.lol) se abren solo si los pulsas.</p>
-    <h2>Base legal y derechos</h2>
-    <p>El tratamiento técnico necesario para prestar el servicio que solicitas se basa en el interés legítimo de mantenerlo funcionando y seguro. Puedes ejercer los derechos de acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo al correo indicado, y reclamar ante la Agencia Española de Protección de Datos (aepd.es).</p>
+
+    <h2>Lo que sí se envía, y por qué</h2>
+
+    <p><strong>Funcionamiento de la web.</strong> Como cualquier web, el servidor recibe los datos técnicos de cada petición para poder responderla.</p>
+    <ul>
+      <li>Datos: dirección IP, fecha y hora, dirección pedida (que en la búsqueda de aviones incluye tu posición redondeada), navegador y página de procedencia.</li>
+      <li>Finalidad: servir la web, protegerla de abusos y resolver errores.</li>
+      <li>Base legal: interés legítimo en que el servicio funcione y sea seguro (art. 6.1.f RGPD).</li>
+      <li>Destinatarios: el servidor está alojado en Oracle Cloud Infrastructure, en su región de Madrid, y Cloudflare actúa como intermediario de red y protección. Ambos tratan los datos como encargados del tratamiento.</li>
+      <li>Conservación: los registros de acceso se rotan cada semana y se borran a las cinco semanas; los de errores, a las once semanas como máximo. No se usan para identificarte.</li>
+    </ul>
+
+    <p><strong>Aviones cercanos.</strong> Para mostrarte los aviones, la aplicación envía a nuestro servidor tu posición redondeada a una décima de grado (unos 10 km). El servidor la reenvía a adsb.lol, o a adsb.fi si no responde, y devuelve los vuelos de la zona.</p>
+    <ul>
+      <li>Finalidad: mostrarte los aviones que tienes encima.</li>
+      <li>Base legal: interés legítimo en prestarte la función que usas (art. 6.1.f RGPD). Puedes desactivar la capa de aviones y no se enviará nada.</li>
+      <li>Destinatarios: adsb.lol y adsb.fi reciben la posición redondeada desde nuestro servidor, sin tu IP ni ningún otro dato tuyo.</li>
+      <li>Conservación: la respuesta se guarda en la caché del servidor asociada solo a esa zona, sin tu IP, y se borra tras 48 horas sin uso. La petición queda además en los registros descritos arriba.</li>
+    </ul>
+
+    <p><strong>Rutas de vuelo.</strong> Para indicar el origen y el destino de un avión, nuestro servidor consulta en adsbdb.com su indicativo de vuelo. No se envía ningún dato tuyo, y adsbdb.com no recibe tu IP. Las órbitas de los satélites se descargan de CelesTrak de la misma forma, sin datos tuyos.</p>
+
+    <p><strong>Fichas de Wikipedia.</strong> Al abrir la ficha de un objeto, tu navegador pide directamente a Wikipedia (es.wikipedia.org) su resumen y a Wikimedia (upload.wikimedia.org) su imagen.</p>
+    <ul>
+      <li>Datos: Wikimedia recibe tu IP, tu navegador y el nombre del objeto consultado, pero no tu ubicación.</li>
+      <li>Finalidad y base legal: mostrarte la información que pides, por interés legítimo (art. 6.1.f RGPD).</li>
+      <li>Destinatario: la Fundación Wikimedia, con sede en Estados Unidos, que trata esos datos como responsable independiente según su <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy/es" rel="noopener">política de privacidad</a>.</li>
+    </ul>
+
+    <p><strong>Estadísticas de uso, solo con tu consentimiento.</strong> Si aceptas las cookies de analítica, usamos Google Analytics 4 para saber cuántas personas usan AboveUs y qué partes.</p>
+    <ul>
+      <li>Datos: un identificador aleatorio guardado en una cookie, las páginas que visitas, el tipo de dispositivo y navegador, una ubicación aproximada (país o ciudad) que Google deduce de tu IP, y acciones como empezar con cámara o sin ella, el tipo de objeto que abres, si usas el buscador o si se calibra la brújula. Nunca enviamos tu ubicación, coordenadas, búsquedas ni textos que escribas. Según Google, Analytics 4 no almacena las direcciones IP.</li>
+      <li>Base legal: tu consentimiento (art. 6.1.a RGPD y art. 22.2 LSSI), que puedes retirar en cualquier momento desde «Preferencias de cookies».</li>
+      <li>Destinatario: Google Ireland Limited, como encargado del tratamiento. Hemos desactivado las señales de Google y la personalización de anuncios.</li>
+      <li>Transferencias internacionales: Google LLC, en Estados Unidos, puede acceder a los datos. Está adherida al Marco de Privacidad de Datos UE-EE. UU., declarado adecuado por la Comisión Europea.</li>
+      <li>Conservación: 14 meses. Las cookies duran un año desde tu última visita. Detalles en la <a href="/cookies/">política de cookies</a>.</li>
+    </ul>
+
+    <p><strong>Si nos escribes.</strong> Usaremos tu dirección de correo y tu mensaje solo para responderte, por tu consentimiento al escribirnos, y no los guardaremos más tiempo del necesario para atender tu consulta.</p>
+
+    <h2>Tus derechos</h2>
+    <p>Puedes pedir el acceso a tus datos, su rectificación o supresión, oponerte a su tratamiento, pedir que se limite o que te los entreguemos en un formato portable, y retirar tu consentimiento cuando quieras, sin que eso afecte a lo tratado antes. Escribe a <a href="mailto:amintahtahtoumi@gmail.com">amintahtahtoumi@gmail.com</a>. Como AboveUs no te identifica, quizá necesitemos que nos des algún dato para localizar lo que pides.</p>
+    <p>Si crees que no hemos tratado bien tus datos, puedes reclamar ante la Agencia Española de Protección de Datos en <a href="https://www.aepd.es" rel="noopener">aepd.es</a>.</p>
+    <p>No tomamos decisiones automatizadas ni elaboramos perfiles sobre ti.</p>
   </main>
   <footer class="foot">
-    <span>AboveUs · proyecto personal y gratuito</span>
-    <nav><a href="/privacidad/">Privacidad</a><a href="/aviso-legal/">Aviso legal</a><a href="/fuentes/">Fuentes y licencias</a></nav>
+    <span>AboveUs, proyecto personal y gratuito</span>
+    <nav><a href="/privacidad/">Privacidad</a><a href="/aviso-legal/">Aviso legal</a><a href="/fuentes/">Fuentes y licencias</a><a href="/cookies/">Cookies</a><button type="button" class="link-btn" data-consent-open>Preferencias de cookies</button></nav>
   </footer>
   <script type="module" src="/src/site/doc.js"></script>
 </body>

@@ -3,19 +3,29 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "description": "Identify stars, planets, satellites and aircraft in the sky with augmented reality in the browser.",
   "license": "MIT",
+  "author": "Amin Tahtah Toumi <amintahtahtoumi@gmail.com>",
+  "homepage": "https://aboveus.aminox.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/amintikk/aboveus.git"
+  },
+  "bugs": {
+    "url": "https://github.com/amintikk/aboveus/issues"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "catalog": "python3 scripts/build_catalog.py"
+    "catalog": "python3 scripts/build_catalog.py",
+    "test": "node tests/stars.test.mjs && node tests/autocal.test.mjs"
   },
   "devDependencies": {
     "sharp": "^0.35.6",
     "vite": "^8.4.4"
   },
   "dependencies": {
-    "@fontsource-variable/fraunces": "^5.3.2",
     "@fontsource-variable/ibm-plex-sans": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
     "astronomy-engine": "^2.1.19",

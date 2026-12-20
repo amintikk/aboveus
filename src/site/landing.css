@@ -12,17 +12,10 @@
 .copy .btn.primary:hover { background: #263345; }
 body .btn { border-radius: 40px; padding: 16px 27px; gap: 24px; font-size: 18px; }
 small { font: 13px var(--mono); margin-top: 18px; }
-.scene { position: relative; isolation: isolate; background: var(--ink); }
-.scene img { position: absolute; width: 100%; height: 100%; object-fit: cover; z-index: -1; object-position: 65%; }
+.scene { position: relative; display: flex; flex-direction: column; justify-content: center; background: #0a0c11; }
+.shots { padding: 112px 4% 150px; }
+.shots img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid #ffffff1c; }
 .scene button { background: transparent; padding: 0; border: 0; justify-content: center; }
-.scene > button { position: absolute; gap: 9px; min-height: 46px; font: 15px var(--mono); text-shadow: 0 1px 5px #000; }
-.scene > button .icon { width: 32px; height: 32px; padding: 5px; filter: drop-shadow(0 1px 3px #000); }
-.scene > button:is(:hover,[aria-pressed=true]) { color: var(--gold); }
-.scene > button[aria-pressed=true] .icon { outline: 1px solid; outline-offset: 5px; border-radius: 50%; margin-right: 6px; }
-.venus { left: 26%; top: 43%; }
-.venus::before { content: ''; position: absolute; left: 13px; width: 6px; height: 6px; border-radius: 50%; background: white; box-shadow: 0 0 7px white; }
-.iss { left: 56%; top: 17%; }
-.flight { left: 69%; top: 52%; }
 figcaption { position: absolute; inset: auto 0 0; gap: 10px; padding: 70px 6% 6%; background: linear-gradient(transparent,#030711 72%); font-size: 16px; }
 figcaption div { margin-right: auto; }
 figcaption strong { display: block; font-size: 23px; font-weight: 550; }
@@ -54,12 +47,9 @@ main .wrap { display: grid; grid-template-columns: 40% 1fr; gap: 8%; padding-blo
   .copy p { font-size: 17px; margin: 20px 0 23px; }
   body .btn { font-size: 16px; padding: 13px 22px; }
   small { font-size: 12px; margin-top: 12px; }
-  .scene { height: clamp(360px,44svh,550px); }
-  .scene > button { font-size: 13px; gap: 4px; }
-  .venus { left: 17%; top: 33%; }
-  .iss { top: 9%; }
-  .flight { left: 65%; top: 42%; }
-  figcaption { padding: 50px 5% 18px; line-height: 1.3; }
+  .shots { padding: 20px 4% 0; }
+  .shots img { border-radius: 8px; }
+  figcaption { position: static; background: none; padding: 16px 5% 22px; line-height: 1.3; }
   figcaption div { min-height: 68px; display: grid; align-items: center; }
   figcaption strong { font-size: 17px; margin-bottom: 4px; }
   figcaption button { width: 42px; height: 42px; }
@@ -69,3 +59,4 @@ main .wrap { display: grid; grid-template-columns: 40% 1fr; gap: 8%; padding-blo
   .guide h3 { font-size: 19px; }
   body .foot { gap: 30px; }
 }
+.shots img[hidden] { display: none; }

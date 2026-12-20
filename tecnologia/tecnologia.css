@@ -1,0 +1,12 @@
+/* Extras for the technical page: contents list, diagrams and inline code. */
+.doc h3 { color: var(--text); margin-top: 28px; }
+.doc .toc { padding-left: 1.2em; columns: 2; column-gap: 32px; }
+.doc .toc li { break-inside: avoid; }
+.doc figure { margin: 28px 0; }
+.doc figure svg { display: block; width: 100%; max-width: 520px; height: auto; }
+.doc figcaption { margin-top: 10px; font-size: 14px; line-height: 1.6; }
+.doc code { font-family: var(--mono); font-size: .9em; color: var(--text); }
+.doc td.n { font-family: var(--mono); white-space: nowrap; }
+@media (max-width: 640px) {
+  .doc .toc { columns: 1; }
+}

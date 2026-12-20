@@ -30,6 +30,8 @@ export default defineConfig({
       input: {
         main: r('index.html'), app: r('app/index.html'), privacidad: r('privacidad/index.html'),
         aviso: r('aviso-legal/index.html'), fuentes: r('fuentes/index.html'), notfound: r('404.html'),
+        cookies: r('cookies/index.html'),
+        tecnologia: r('tecnologia/index.html'),
       },
     },
   },

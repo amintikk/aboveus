@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://aboveus.aminox.dev/</loc><lastmod>2026-12-19</lastmod><priority>1.0</priority></url>
-  <url><loc>https://aboveus.aminox.dev/fuentes/</loc><lastmod>2026-12-19</lastmod><priority>0.4</priority></url>
-  <url><loc>https://aboveus.aminox.dev/privacidad/</loc><lastmod>2026-12-19</lastmod><priority>0.3</priority></url>
-  <url><loc>https://aboveus.aminox.dev/aviso-legal/</loc><lastmod>2026-12-19</lastmod><priority>0.2</priority></url>
+  <url><loc>https://aboveus.aminox.dev/</loc><lastmod>2026-12-20</lastmod><priority>1.0</priority></url>
+  <url><loc>https://aboveus.aminox.dev/app/</loc><lastmod>2026-12-20</lastmod><priority>0.8</priority></url>
+  <url><loc>https://aboveus.aminox.dev/tecnologia/</loc><lastmod>2026-12-20</lastmod><priority>0.6</priority></url>
+  <url><loc>https://aboveus.aminox.dev/fuentes/</loc><lastmod>2026-12-20</lastmod><priority>0.4</priority></url>
+  <url><loc>https://aboveus.aminox.dev/privacidad/</loc><lastmod>2026-12-20</lastmod><priority>0.3</priority></url>
+  <url><loc>https://aboveus.aminox.dev/cookies/</loc><lastmod>2026-12-20</lastmod><priority>0.2</priority></url>
+  <url><loc>https://aboveus.aminox.dev/aviso-legal/</loc><lastmod>2026-12-20</lastmod><priority>0.2</priority></url>
 </urlset>

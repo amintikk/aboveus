@@ -33,7 +33,7 @@ function render(V, fTrue, moon) {
     if (moon && Math.hypot(((az - moon.az + 540) % 360) - 180, alt - moon.alt) < 0.6) val = 255;
     px[v * aw + u] = val;
   }
-  return { px, aw, ah };
+  return { px, aw, ah, rgb: [80, 80, 80] };
 }
 const project = (v, V, f) => {
   const x = V[0] * v[0] + V[1] * v[1] + V[2] * v[2], y = V[3] * v[0] + V[4] * v[1] + V[5] * v[2], z = V[6] * v[0] + V[7] * v[1] + V[8] * v[2];
@@ -51,7 +51,7 @@ for (let i = 0; i < Number(process.env.N || 120); i++) {
   const V = view(yaw, pitch);
   frame = render(V, fOf(70));
   cal.lastT = -1e9;
-  cal.step({ now: t, V, f: fOf(fovAssumed), ...scr, scale, bodies: [], project,
+  cal.step({ now: t, V, f: fOf(fovAssumed), ...scr, scale, bodies: [], project, calibrate: true, alt: pitch, sunAlt: 10,
     fovFromF: f => 2 * Math.atan((Math.max(vw, vh) / 2) / (f / scale)) / D2R,
     onFov: (deg, f1) => { if (first == null) first = deg; fovAssumed = f1 ? deg : fovAssumed + (deg - fovAssumed) * 0.3; got = fovAssumed; }, onHeading: () => {} });
 }
@@ -67,7 +67,7 @@ for (let i = 0; i < 20 && corr == null; i++) {
   const trueYaw = 148 + i * 0.1;
   frame = render(view(trueYaw, 28), fOf(70), moon);
   cal2.lastT = -1e9;
-  cal2.step({ now: i * 100, V: view(trueYaw - 4, 28), f: fOf(70), ...scr, scale, bodies: [moon], project,
+  cal2.step({ now: i * 100, V: view(trueYaw - 4, 28), f: fOf(70), ...scr, scale, bodies: [moon], project, calibrate: true, alt: 28, sunAlt: 10,
     fovFromF: () => 70, onFov: () => {}, onHeading: (d) => { corr = d; } });
 }
 console.log('Heading error -4° (model az = true - 4) -> correction', corr && corr.toFixed(2), '(expected ≈ +3.2 = 80% of +4)', corr && Math.abs(corr - 3.2) < 0.6 ? 'OK' : 'FAIL');

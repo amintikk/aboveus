@@ -3,16 +3,60 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <title>AboveUs · Explorar el cielo</title>
-  <meta name="description" content="Apunta tu móvil al cielo y descubre estrellas, constelaciones, planetas, la ISS, Starlink y aviones en realidad aumentada.">
-  <meta name="theme-color" content="#0a0c11">
-  <meta name="robots" content="noindex">
+  <title>Explorar el cielo en realidad aumentada | AboveUs</title>
+  <meta name="description" content="Mapa del cielo en directo en el navegador: apunta la cámara o arrastra para ver estrellas, constelaciones, planetas, la ISS, Starlink y los aviones cercanos.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="https://aboveus.aminox.dev/app/">
+  <meta name="theme-color" content="#0a0c11">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta property="og:site_name" content="AboveUs">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://aboveus.aminox.dev/app/">
+  <meta property="og:title" content="Explorar el cielo en realidad aumentada | AboveUs">
+  <meta property="og:description" content="Mapa del cielo en directo en el navegador: apunta la cámara o arrastra para ver estrellas, constelaciones, planetas, la ISS, Starlink y los aviones cercanos.">
+  <meta property="og:image" content="https://aboveus.aminox.dev/og.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Captura de AboveUs con Júpiter señalado en el cielo nocturno y el título ¿Qué es esa luz?">
+  <meta property="og:locale" content="es_ES">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "AboveUs",
+    "url": "https://aboveus.aminox.dev/app/",
+    "description": "Identifica estrellas, constelaciones, planetas, la ISS, Starlink y aviones en directo apuntando la cámara del móvil al cielo, o arrastrando el mapa en el ordenador.",
+    "applicationCategory": "EducationalApplication",
+    "operatingSystem": "Any (navegador)",
+    "browserRequirements": "Requiere JavaScript. La realidad aumentada necesita cámara, ubicación y sensores de orientación.",
+    "inLanguage": "es",
+    "isAccessibleForFree": true,
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "EUR"
+    },
+    "screenshot": {
+      "@type": "ImageObject",
+      "url": "https://aboveus.aminox.dev/img/cielo-jupiter.webp",
+      "width": 1440,
+      "height": 960,
+      "caption": "AboveUs apuntando a Júpiter, junto a Régulo, con su etiqueta: planeta, magnitud -2,3"
+    },
+    "license": "https://opensource.org/licenses/MIT",
+    "author": {
+      "@type": "Person",
+      "name": "Amin Tahtah Toumi",
+      "url": "https://github.com/amintikk"
+    }
+  }
+  </script>
 </head>
 <body data-mode="manual">
   <video id="cam" playsinline muted autoplay aria-hidden="true"></video>
@@ -75,7 +119,7 @@
   <aside id="panel-search" class="sheet panel" aria-hidden="true" aria-label="Buscar">
     <div class="grip" aria-hidden="true"></div>
     <div class="panel-head"><h2>Buscar</h2><button class="close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
-    <label class="search-field"><i data-icon="search"></i><input id="q" type="search" placeholder="Luna, Júpiter, ISS, Orión, M31" autocomplete="off" enterkeyhint="search" aria-label="Buscar un objeto"></label>
+    <label class="search-field"><i data-icon="search"></i><input id="q" type="search" placeholder="Júpiter, ISS, Orión, M31, IBE3166" autocomplete="off" enterkeyhint="search" aria-label="Buscar un objeto"></label>
     <label class="filter"><span>Solo sobre el horizonte</span><input id="above" type="checkbox" role="switch"></label>
     <ul id="results" class="results"></ul>
   </aside>
@@ -130,7 +174,7 @@
     <div class="list">
       <label><span>Modo nocturno rojo<small>Conserva la adaptación de tus ojos a la oscuridad.</small></span><input id="night" type="checkbox" role="switch"></label>
     </div>
-    <p class="credits"><a href="/fuentes/">Fuentes de datos y licencias</a></p>
+    <p class="credits"><a href="/fuentes/">Fuentes de datos y licencias</a><button type="button" class="link-btn" data-consent-open>Preferencias de cookies</button></p>
   </aside>
 
   <script type="module" src="/src/app/main.js"></script>

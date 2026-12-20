@@ -8,7 +8,11 @@ import { DeviceOrientation, quat, screenAngle } from './orientation.js';
 import { AircraftFeed } from './aircraft.js';
 import { renderInfo, cardinal, fmt } from './info.js';
 import { AutoCal } from './autocal.js';
-import { routeIfReady, checkRoute } from './routes.js';
+import { routeIfReady, checkRoute, getRoute } from './routes.js';
+import { initConsent, track } from '../site/consent.js';
+
+// Analytics only with consent; the banner waits until the intro is closed so it never covers it.
+initConsent({ after: document.querySelector('#intro') });
 
 const D2R = Math.PI / 180;
 const $ = s => document.querySelector(s);
@@ -739,12 +743,12 @@ function runAutoCal(now) {
       const before = store.fovCam;
       store.fovCam = Math.round((first ? deg : before + (deg - before) * 0.3) * 2) / 2;
       save(); syncSettings();
-      if (first && Math.abs(store.fovCam - before) >= 1) toast(`Campo de visión ajustado a ${store.fovCam}°`);
+      if (first && Math.abs(store.fovCam - before) >= 1) { toast(`Campo de visión ajustado a ${store.fovCam}°`); track('auto_calibration', { calibration_kind: 'fov' }); }
     },
     onHeading: (d, name) => {
       store.calib = clamp(((store.calib + d + 540) % 360) - 180, -180, 180);
       orient.userOffset = store.calib; save(); syncSettings();
-      if (now - lastCalToast > 30000) { lastCalToast = now; toast(`Brújula ajustada con ${name === 'Sol' ? 'el Sol' : name === 'Luna' ? 'la Luna' : 'las estrellas'}`); }
+      if (now - lastCalToast > 30000) { lastCalToast = now; track('auto_calibration', { calibration_kind: name === 'Sol' ? 'sun' : name === 'Luna' ? 'moon' : 'stars' }); toast(`Brújula ajustada con ${name === 'Sol' ? 'el Sol' : name === 'Luna' ? 'la Luna' : 'las estrellas'}`); }
     },
   });
 }
@@ -900,8 +904,10 @@ function select(obj) {
   });
   sheet.classList.add('open'); sheet.setAttribute('aria-hidden', 'false');
   sheet.scrollTop = 0;
+  track('open_object', { object_kind: obj.kind });
 }
-$('#sheetClose').addEventListener('click', () => select(null));
+// closing the sheet re-centres the object it showed (manual mode), since the sheet had pushed it aside
+$('#sheetClose').addEventListener('click', () => { const o = S.selected; select(null); if (o) lookAt(o); });
 
 function calibrateOn(obj) {
   const v = vecOf(obj);
@@ -920,7 +926,15 @@ function lookAt(obj) {
   if (!v) return;
   const { az, alt } = azAltFromEnu(v);
   if (S.mode === 'ar') return;
-  S.anim = { yaw: az, pitch: clamp(alt, -20, 89) };
+  // Frame the object in the part of the screen the detail sheet leaves free.
+  let dx = 0, dy = 0;
+  if (sheet.classList.contains('open')) {
+    // final position (the sheet may still be sliding in)
+    if (S.W >= 820) dx = (S.W - 12 - sheet.offsetWidth) / 2 - S.cx;
+    else dy = ((S.tapeTop || 0) + 40 + (S.dockTop || S.H) - sheet.offsetHeight) / 2 - S.cy;
+  }
+  const fz = S.f || 500;
+  S.anim = { yaw: (az - Math.atan(dx / fz) / D2R + 360) % 360, pitch: clamp(alt + Math.atan(dy / fz) / D2R, -20, 89) };
 }
 function animateTo(dt) {
   if (!S.anim || S.mode === 'ar') return;
@@ -938,7 +952,7 @@ function openPanel(name) {
   if (isOpen) return;
   select(null);
   p.classList.add('open'); p.setAttribute('aria-hidden', 'false');
-  if (name === 'search') { const i = $('#q'); i.value = ''; renderSearch(''); setTimeout(() => i.focus(), 50); }
+  if (name === 'search') { searchTracked = false; const i = $('#q'); i.value = ''; renderSearch(''); setTimeout(() => i.focus(), 50); }
 }
 function closePanels() { document.querySelectorAll('.panel.open').forEach(p => { p.classList.remove('open'); p.setAttribute('aria-hidden', 'true'); }); }
 document.querySelectorAll('[data-panel]').forEach(b => b.addEventListener('click', () => openPanel(b.dataset.panel)));
@@ -1001,6 +1015,18 @@ function renderSearch(q) {
   let items = searchIndex();
   if (nq) items = items.filter(it => norm(it.name).includes(nq) || (it.alt && norm(it.alt).includes(nq)));
   else items = items.filter(it => it.rank < 1.2);
+  // aircraft in range, by callsign or registration (positions change, so they are not indexed)
+  const pendingRoutes = [];
+  if (nq.length >= 2 && store.layers.aircraft) {
+    for (const p of planes.positions()) {
+      const a = p.a, cs = a.flight || a.reg || a.hex.toUpperCase();
+      if (!norm(cs).includes(nq) && !(a.reg && norm(a.reg).includes(nq))) continue;
+      const rt = a.flight ? routeIfReady(a.flight) : null;
+      if (rt === undefined) pendingRoutes.push(getRoute(a.flight));
+      const kind = rt && checkRoute(rt, a) ? `Avión, de ${rt.origin.city} a ${rt.destination.city}` : `Avión${a.type ? ' ' + a.type : ''}`;
+      items.push({ name: cs, kind, obj: { kind: 'plane', a }, rank: 0.5 });
+    }
+  }
   if (store.aboveOnly) items = items.filter(it => { const v = vecOf(it.obj); return v && v[2] > -0.005; });
   const score = it => it.rank - (nq && norm(it.name).startsWith(nq) ? 3 : 0);
   items.sort((a, b) => score(a) - score(b)).slice(0, 40).forEach(it => {
@@ -1016,8 +1042,16 @@ function renderSearch(q) {
     li.append(btn); ul.append(li);
   });
   if (!ul.children.length) { const li = document.createElement('li'); li.className = 'empty'; li.textContent = 'Sin resultados'; ul.append(li); }
+  // flight routes arrive asynchronously: refresh once they are in, if the same search is still open
+  if (pendingRoutes.length) Promise.all(pendingRoutes).then(() => setTimeout(() => {
+    if ($('#panel-search').classList.contains('open') && $('#q').value === q) renderSearch(q);
+  }, 0));
 }
-$('#q').addEventListener('input', e => renderSearch(e.target.value));
+let searchTracked = false; // one event per opening of the search panel, never the query text
+$('#q').addEventListener('input', e => {
+  renderSearch(e.target.value);
+  if (!searchTracked && e.target.value.trim()) { searchTracked = true; track('search_used'); }
+});
 $('#above').checked = store.aboveOnly;
 $('#above').addEventListener('change', e => { store.aboveOnly = e.target.checked; save(); renderSearch($('#q').value); });
 
@@ -1057,8 +1091,8 @@ async function startAR() {
   }, 3000);
 }
 
-$('#startAR').addEventListener('click', async () => { $('#intro').hidden = true; await startAR(); });
-$('#startManual').addEventListener('click', () => { $('#intro').hidden = true; setMode('manual'); startGeolocation(); });
+$('#startAR').addEventListener('click', async () => { track('start_app', { start_mode: 'camera' }); $('#intro').hidden = true; await startAR(); });
+$('#startManual').addEventListener('click', () => { track('start_app', { start_mode: 'manual' }); $('#intro').hidden = true; setMode('manual'); startGeolocation(); });
 $('#modeBtn').addEventListener('click', async () => {
   if (S.mode === 'ar') { setMode('manual'); const { az, alt } = curAz(); S.yaw = az; S.pitch = clamp(alt, -20, 89); }
   else await startAR();
