@@ -71,6 +71,11 @@
 
   <div class="readout" aria-live="off"><div><small>Rumbo</small><span id="az">--</span></div><div><small>Altura</small><span id="alt">--</span></div></div>
 
+  <div id="alignBar" class="align-bar" hidden>
+    <p><strong>Alinear a mano.</strong> Apunta al Sol, a la Luna o a una estrella brillante y arrastra hasta que el dibujo coincida con la imagen. Pellizca para ajustar el tamaño.</p>
+    <div class="align-actions"><button id="alignUndo" class="btn small plain" type="button">Deshacer</button><button id="alignDone" class="btn small primary" type="button">Listo</button></div>
+  </div>
+
   <div id="banner" class="banner" role="status" aria-live="polite"><i data-icon="info"></i><span></span></div>
 
   <button id="aim" class="aim" aria-label="Ver la ficha del objeto apuntado">
@@ -154,9 +159,12 @@
     <div class="panel-head"><h2>Ajustes</h2><button class="close" aria-label="Cerrar"><i data-icon="x"></i></button></div>
     <h3 class="group">Calibración</h3>
     <div class="list">
-      <label><span>Automática<small>Ajusta el campo de visión con el movimiento de la imagen y la brújula con la Luna o el Sol.</small></span><input id="autoCal" type="checkbox" role="switch"></label>
-      <div class="row-slider"><label for="calib">Corrección de brújula</label><output id="calibVal"></output><input id="calib" type="range" min="-45" max="45" step="0.5"></div>
-      <div class="row-slider"><label for="fov">Campo de visión</label><output id="fovVal"></output><input id="fov" type="range" min="40" max="100" step="0.5"></div>
+      <label><span>Automática<small>Busca el Sol, la Luna o las estrellas en la imagen mientras sostienes el móvil quieto y ajusta brújula, inclinación y campo de visión.</small></span><input id="autoCal" type="checkbox" role="switch"></label>
+      <div class="row-info"><span>Última alineación</span><output id="calInfo"></output></div>
+      <button id="alignBtn" class="row-action" type="button">Alinear a mano</button>
+      <div class="row-slider"><label for="calib">Corrección de brújula</label><output id="calibVal"></output><input id="calib" type="range" min="-45" max="45" step="0.1"></div>
+      <div class="row-slider"><label for="tilt">Corrección vertical</label><output id="tiltVal"></output><input id="tilt" type="range" min="-15" max="15" step="0.1"></div>
+      <div class="row-slider"><label for="fov">Campo de visión</label><output id="fovVal"></output><input id="fov" type="range" min="30" max="110" step="0.5"></div>
       <div class="row-info"><span>Declinación magnética</span><output id="decl"></output></div>
       <button id="resetCalib" class="row-action" type="button">Restablecer calibración</button>
     </div>

@@ -43,12 +43,16 @@ export class AircraftFeed {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       const j = await r.json();
       const now = Date.now();
+      // Positions are as of the feed's own clock (our proxy may serve a copy a few seconds old):
+      // extrapolate from there, not from the moment the response arrived.
+      let base = typeof j.now === 'number' ? (j.now < 1e12 ? j.now * 1000 : j.now) : now;
+      if (!(base <= now + 2000 && base > now - 60000)) base = now; // clock skew or nonsense: fall back
       this.list = (j.ac || j.aircraft || []).filter(a => typeof a.lat === 'number' && typeof a.lon === 'number' && a.alt_baro !== 'ground')
         .map(a => ({
           hex: a.hex, flight: (a.flight || '').trim(), reg: a.r, type: a.t, desc: a.desc, op: a.ownOp,
           lat: a.lat, lon: a.lon, altFt: typeof a.alt_geom === 'number' ? a.alt_geom : a.alt_baro,
           gs: a.gs, track: a.track, vr: a.geom_rate ?? a.baro_rate, squawk: a.squawk, emergency: a.emergency,
-          cat: a.category, t: now - (a.seen_pos || 0) * 1000,
+          cat: a.category, t: base - (a.seen_pos ?? a.seen ?? 0) * 1000,
         }));
       this.fetchedAt = now;
       this.error = null;

@@ -4,10 +4,11 @@ import '@fontsource/ibm-plex-mono/500.css';
 import './app.css';
 import geomagnetism from 'geomagnetism';
 import { loadCatalog, eqjToEnu, solarSystem, sunAltitude, refract, azAltFromEnu, enuFromAzAlt, bvColor } from './astro.js';
-import { DeviceOrientation, quat, screenAngle } from './orientation.js';
+import { DeviceOrientation, quat, screenAngle, viewMatrix } from './orientation.js';
 import { AircraftFeed } from './aircraft.js';
 import { renderInfo, cardinal, fmt } from './info.js';
 import { AutoCal } from './autocal.js';
+import { solve } from './skycal.js';
 import { routeIfReady, checkRoute, getRoute } from './routes.js';
 import { initConsent, track } from '../site/consent.js';
 
@@ -22,7 +23,7 @@ const video = $('#cam');
 // ---------- persistent settings ----------
 const DEFAULTS = {
   layers: { stars: true, const: true, labels: true, planets: true, dso: true, stations: true, visual: true, starlink: true, gnss: false, aircraft: true, grid: false },
-  calib: 0, fovCam: 66, night: false, manualLoc: null, autoCal: true, aboveOnly: true,
+  calib: 0, tilt: 0, fovCam: 66, night: false, manualLoc: null, autoCal: true, aboveOnly: true,
 };
 const store = (() => {
   try { const s = JSON.parse(localStorage.getItem('aboveus') || '{}'); return { ...DEFAULTS, ...s, layers: { ...DEFAULTS.layers, ...(s.layers || {}) } }; }
@@ -116,6 +117,7 @@ function resize() {
   S.tapeTop = Math.max(0, parseFloat(getComputedStyle($('.hud')).paddingTop) || 0);
   S.dockTop = $('.dock').getBoundingClientRect().top;
   S.dialY = S.W >= 820 ? S.H - 56 : S.dockTop - 46;
+  S.hudRects = null;
 }
 window.addEventListener('resize', resize);
 resize();
@@ -129,14 +131,25 @@ async function startCamera() {
   video.srcObject = stream;
   S.track = stream.getVideoTracks()[0] || null;
   await video.play().catch(() => {});
-  S.camera = true;
+  S.camera = true; S.camT = performance.now();
+  watchFrames();
   document.body.classList.add('has-camera');
+}
+// Capture time of the camera frame being shown (Chrome, Safari): see computeView.
+function watchFrames() {
+  if (!('requestVideoFrameCallback' in HTMLVideoElement.prototype)) return;
+  const onFrame = (now, md) => {
+    const t = md.captureTime;
+    S.frameT = typeof t === 'number' && t > 0 && t <= now + 5 && now - t < 400 ? t : null;
+    if (S.camera) video.requestVideoFrameCallback(onFrame);
+  };
+  video.requestVideoFrameCallback(onFrame);
 }
 function stopCamera() {
   const st = video.srcObject;
   if (st) st.getTracks().forEach(t => t.stop());
   video.srcObject = null;
-  S.camera = false; S.track = null;
+  S.camera = false; S.track = null; S.frameT = null;
   setIndoor(false); autocal.indoorScore = 0; autocal.indoor = false;
   document.body.classList.remove('has-camera');
 }
@@ -146,8 +159,13 @@ function computeView(dt) {
   const W = S.W, H = S.H;
   S.cx = W / 2; S.cy = H / 2;
   if (S.mode === 'ar' && orient.target) {
-    S.V = viewFromQuat(orient.update(dt));
-    S.Vraw = viewFromQuat(orient.target);
+    const sa = screenAngle();
+    // With the camera on, draw the sky as it was when the frame on screen was captured: the picture lags
+    // the sensors by about 0.1 s, and without this the drawing runs ahead of the image when you turn.
+    const lagged = S.camera && S.frameT && performance.now() - S.frameT < 400 ? orient.at(S.frameT) : null;
+    S.V = viewMatrix(orient.update(dt, lagged), sa, store.tilt);
+    S.Vraw = viewMatrix(orient.target, sa, store.tilt);
+    trackStillness(dt);
     let f;
     if (S.camera && video.videoWidth) {
       const vw = video.videoWidth, vh = video.videoHeight, scale = Math.max(W / vw, H / vh);
@@ -170,16 +188,16 @@ function computeView(dt) {
   }
 }
 
-// Device quaternion -> view matrix V = Rz(screen angle) * R^T (world ENU -> screen camera frame).
-function viewFromQuat(q) {
-  const R = quat.matrix(q);
-  const t = screenAngle(), c = Math.cos(t), s = Math.sin(t);
-  const RT = [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]];
-  return [
-    c * RT[0] - s * RT[3], c * RT[1] - s * RT[4], c * RT[2] - s * RT[5],
-    s * RT[0] + c * RT[3], s * RT[1] + c * RT[4], s * RT[2] + c * RT[5],
-    RT[6], RT[7], RT[8],
-  ];
+// The phone counts as still when the sensors moved less than 0.35° over the last 300 ms: then the
+// camera frame and the orientation belong to the same instant, which calibration needs.
+const stillLog = [];
+function trackStillness() {
+  const now = performance.now(), q = orient.target;
+  stillLog.push({ t: now, q });
+  while (stillLog.length && now - stillLog[0].t > 300) stillLog.shift();
+  let moved = 0;
+  for (const e of stillLog) moved = Math.max(moved, quat.angle(e.q, q));
+  S.still = stillLog.length > 3 && now - stillLog[0].t > 200 && moved < 0.35 * D2R;
 }
 function projectWith(v, V, f) {
   const x = V[0] * v[0] + V[1] * v[1] + V[2] * v[2];
@@ -232,6 +250,30 @@ function labelFree(x, y, w, h) {
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (labelGrid.has(r * 1000 + c)) return false;
   for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) labelGrid.add(r * 1000 + c);
   return true;
+}
+// Label that must be shown (aircraft): tries right, left, below and above the symbol of radius r at (px, py)
+// and gives up only if all four would cover another label.
+function labelAround(text, px, py, r, color, font) {
+  ctx2d.font = font;
+  const w = ctx2d.measureText(text).width;
+  for (const [x, y] of [[px + r, py + 4], [px - r - w, py + 4], [px - w / 2, py + r + 12], [px - w / 2, py - r - 2]]) {
+    if (!labelFree(x, y, w, 12)) continue;
+    ctx2d.fillStyle = 'rgba(0,0,0,.55)'; ctx2d.fillText(text, x + 1, y + 1);
+    ctx2d.fillStyle = color; ctx2d.fillText(text, x, y);
+    return;
+  }
+}
+// Whether a point falls on the dial, the readout or the dock.
+function underHud(x, y) {
+  if (Math.hypot(x - 40, y - (S.dialY || S.H - 120)) < 40) return true;
+  return (S.hudRects || []).some(b => x > b.left - 8 && x < b.right + 8 && y > b.top - 8 && y < b.bottom + 16);
+}
+// Screen areas covered by the interface: labels keep out of them.
+function reserveHud() {
+  if (!S.hudRects) S.hudRects = [...document.querySelectorAll('.readout, .dock')].map(el => el.getBoundingClientRect()).filter(b => b.width);
+  for (const b of S.hudRects) labelFree(b.left - 6, b.bottom + 6, b.width + 12, b.height + 12);
+  labelFree(4, (S.dialY || S.H - 120) + 34, 72, 68); // compass dial
+  labelFree(0, (S.tapeTop || 0) + 40, S.W, (S.tapeTop || 0) + 40);  // heading tape
 }
 function label(text, x, y, color, font, force = false) {
   ctx2d.font = font;
@@ -295,7 +337,7 @@ function drawGround() {
   g.textAlign = 'center';
   names.forEach((nm, i) => {
     enuFromAzAlt(i * 45, 0, tmp);
-    if (project(tmp, P) && onScreen(P, 0)) {
+    if (project(tmp, P) && onScreen(P, 0) && !underHud(P[0], P[1] + (i % 2 ? 16 : 20))) {
       g.font = i % 2 ? '600 12px "IBM Plex Sans Variable", system-ui, sans-serif' : '700 16px "IBM Plex Sans Variable", system-ui, sans-serif';
       g.fillStyle = nm === 'N' ? '#e9c483' : 'rgba(255,255,255,.85)';
       g.fillText(nm, P[0], P[1] + (i % 2 ? 16 : 20));
@@ -326,7 +368,7 @@ function curAz() {
 function drawConstellations() {
   const g = ctx2d, sky = S.sky;
   g.lineWidth = 1;
-  g.strokeStyle = S.camera && S.mode === 'ar' ? 'rgba(150,200,255,.45)' : 'rgba(120,160,230,.32)';
+  g.strokeStyle = S.day ? 'rgba(170,205,255,.2)' : S.camera && S.mode === 'ar' ? 'rgba(150,200,255,.45)' : 'rgba(120,160,230,.32)';
   const a = [0, 0, 0], b = [0, 0, 0];
   g.beginPath();
   for (const c of sky.const) {
@@ -347,9 +389,9 @@ function drawConstellations() {
     g.font = '12px "IBM Plex Sans Variable", system-ui, sans-serif';
     const w = g.measureText(text).width;
     if (!labelFree(P[0] - w / 2, P[1], w, 12)) continue;
-    g.fillStyle = 'rgba(160,180,215,.6)';
+    g.fillStyle = S.day ? 'rgba(190,205,230,.4)' : 'rgba(160,180,215,.6)';
     g.fillText(text, P[0], P[1]);
-    S.picks.push({ x: P[0], y: P[1] - 4, r: Math.max(14, w / 2), prio: 0, obj: { kind: 'const', c } });
+    S.picks.push({ x: P[0], y: P[1] - 4, r: Math.max(14, w / 2), prio: 0, obj: { kind: 'const', c }, dim: S.day });
   }
   g.textAlign = 'left';
 }
@@ -360,7 +402,7 @@ function magLimit() {
 }
 
 function drawStars() {
-  const g = ctx2d, sky = S.sky, lim = magLimit(), v = sky.starVec, names = sky.names;
+  const g = ctx2d, sky = S.sky, lim = S.day ? 1.2 : magLimit(), v = sky.starVec, names = sky.names;
   const w = [0, 0, 0];
   const camera = S.camera && S.mode === 'ar';
   const labelMag = 1.6 + Math.log2(Math.max(1, S.mode === 'ar' ? S.zoom : 70 / S.fov)) * 1.4;
@@ -371,24 +413,25 @@ function drawStars() {
     if (w[2] < -0.1 || !project(w, P) || !onScreen(P, 8)) continue;
     const r = Math.max(0.7, Math.min(5, (lim + 1.1 - s[2]) * 0.48));
     const col = sky.col[i];
-    if (s[2] < 1.8) {
+    if (s[2] < 1.8 && !S.day) {
       const gl = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], r * 4);
       gl.addColorStop(0, col.replace('rgb', 'rgba').replace(')', ',.45)')); gl.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gl; g.fillRect(P[0] - r * 4, P[1] - r * 4, r * 8, r * 8);
     }
-    g.globalAlpha = w[2] < 0 ? 0.35 : Math.min(1, 0.45 + (lim - s[2]) * 0.25);
+    g.globalAlpha = (w[2] < 0 ? 0.35 : Math.min(1, 0.45 + (lim - s[2]) * 0.25)) * (S.day ? 0.5 : 1);
     g.fillStyle = col;
     g.beginPath(); g.arc(P[0], P[1], r, 0, Math.PI * 2); g.fill();
     g.globalAlpha = 1;
     const n = names[String(s[4])];
-    S.picks.push({ x: P[0], y: P[1], r: r + 2, prio: n && (n.n || n.es) ? 2.2 - s[2] * 0.2 : 0.5 - s[2] * 0.1, obj: { kind: 'star', i } });
-    if (store.layers.labels && n && (n.es || n.n) && s[2] < labelMag) {
+    S.picks.push({ x: P[0], y: P[1], r: r + 2, prio: n && (n.n || n.es) ? 2.2 - s[2] * 0.2 : 0.5 - s[2] * 0.1, obj: { kind: 'star', i }, dim: S.day || w[2] < 0 });
+    if (store.layers.labels && n && (n.es || n.n) && s[2] < (S.day ? 0.6 : labelMag)) {
       label(n.es || n.n, P[0] + r + 4, P[1] + 4, camera ? 'rgba(255,255,255,.92)' : 'rgba(225,232,255,.85)', '500 12px "IBM Plex Sans Variable", system-ui, sans-serif');
     }
   }
 }
 
 function drawDso() {
+  if (S.day) return;
   const g = ctx2d, w = [0, 0, 0];
   const lim = S.mode === 'ar' ? 7.5 + Math.log2(S.zoom) : 7 + Math.log2(70 / S.fov) * 1.5;
   for (const d of S.sky.dso) {
@@ -411,7 +454,21 @@ function drawBodies() {
   for (const b of S.bodies) {
     if (b.alt < -5 || !project(b.v, P) || !onScreen(P, 40)) continue;
     let r;
-    if (b.kind === 'moon' || b.kind === 'sun') {
+    const cam = S.mode === 'ar' && S.camera;
+    if ((b.kind === 'moon' || b.kind === 'sun') && cam) {
+      // Over the camera image: a ring of the real size with a centre mark, so the real disc stays visible
+      // and you can see at a glance how well the drawing matches it.
+      const rTrue = S.f * Math.tan(0.267 * D2R);
+      r = Math.max(9, rTrue);
+      const col = b.kind === 'sun' ? '#ffd56a' : '#e9ecf5';
+      if (b.kind === 'moon') { g.globalAlpha = 0.35; drawMoon(P[0], P[1], r); g.globalAlpha = 1; }
+      g.lineWidth = 3.5; g.strokeStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(P[0], P[1], r + 3, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 1.8; g.strokeStyle = col; g.beginPath(); g.arc(P[0], P[1], r + 3, 0, Math.PI * 2); g.stroke();
+      g.beginPath();
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(P[0] + dx * (r + 6), P[1] + dy * (r + 6)); g.lineTo(P[0] + dx * (r + 13), P[1] + dy * (r + 13)); }
+      g.stroke();
+      r += 13;
+    } else if (b.kind === 'moon' || b.kind === 'sun') {
       r = Math.max(b.kind === 'sun' ? 13 : 11, S.f * 0.0045);
       if (b.kind === 'sun') {
         const gl = g.createRadialGradient(P[0], P[1], r * 0.6, P[0], P[1], r * 3.2);
@@ -421,14 +478,17 @@ function drawBodies() {
       } else drawMoon(P[0], P[1], r);
     } else {
       r = Math.max(2.6, Math.min(6, 4.6 - (b.mag ?? 3) * 0.5));
+      if (S.day && (b.mag ?? 9) > -3.5) g.globalAlpha = 0.55; // only Venus stands out against a daytime sky
       const gl = g.createRadialGradient(P[0], P[1], 0, P[0], P[1], r * 3.5);
       gl.addColorStop(0, b.color + 'aa'); gl.addColorStop(1, b.color + '00');
       g.fillStyle = gl; g.beginPath(); g.arc(P[0], P[1], r * 3.5, 0, Math.PI * 2); g.fill();
       g.fillStyle = b.color; g.beginPath(); g.arc(P[0], P[1], r, 0, Math.PI * 2); g.fill();
       if (b.id === 'Saturn') { g.strokeStyle = b.color; g.lineWidth = 1.2; g.beginPath(); g.ellipse(P[0], P[1], r * 2.2, r * 0.8, -0.35, 0, Math.PI * 2); g.stroke(); }
+      g.globalAlpha = 1;
     }
-    S.picks.push({ x: P[0], y: P[1], r: r + 6, prio: 6, obj: { kind: 'body', id: b.id } });
-    if (store.layers.labels) label(b.es, P[0] + r + 6, P[1] + 4, '#ffe6a8', '600 13px "IBM Plex Sans Variable", system-ui, sans-serif', true);
+    S.picks.push({ x: P[0], y: P[1], r: r + 6, prio: 6, obj: { kind: 'body', id: b.id }, dim: b.alt < 0 || (S.day && b.kind === 'planet' && (b.mag ?? 9) > -3.5) });
+    const faint = S.day && b.kind === 'planet' && (b.mag ?? 9) > -3.5;
+    if (store.layers.labels) label(b.es, P[0] + r + 6, P[1] + 4, faint ? 'rgba(255,230,168,.55)' : '#ffe6a8', `${faint ? 500 : 600} 13px "IBM Plex Sans Variable", system-ui, sans-serif`, true);
   }
 }
 
@@ -463,7 +523,7 @@ function drawSats(now) {
   const center = Math.min(S.W, S.H) * 0.18;
   for (let o = 0; o < b.length; o += st) {
     const idx = b[o], m = S.satMeta[idx];
-    if (!m || !store.layers[m.group]) continue;
+    if (!m || !store.layers[m.group] || (S.day && m.group !== 'stations')) continue;
     v[0] = b[o + 1] + (b[o + 4] - b[o + 1]) * f; v[1] = b[o + 2] + (b[o + 5] - b[o + 2]) * f; v[2] = b[o + 3] + (b[o + 6] - b[o + 3]) * f;
     const n = Math.hypot(v[0], v[1], v[2]); v[0] /= n; v[1] /= n; v[2] /= n;
     if (v[2] < 0 || !project(v, P) || !onScreen(P, 10)) continue;
@@ -509,7 +569,7 @@ function drawPlanes(now) {
     S.picks.push({ x: P[0], y: P[1], r: 16, prio: 6.5, obj: { kind: 'plane', a } });
     if (store.layers.labels) {
       const alt = '';
-      label(`${a.flight || a.reg || a.hex.toUpperCase()}${alt}`, P[0] + 11, P[1] + 4, emer ? '#ff8080' : '#b8ffc6', '600 11px "IBM Plex Sans Variable", system-ui, sans-serif', true);
+      labelAround(`${a.flight || a.reg || a.hex.toUpperCase()}${alt}`, P[0], P[1], 11, emer ? '#ff8080' : '#b8ffc6', '600 11px "IBM Plex Sans Variable", system-ui, sans-serif');
     }
   }
 }
@@ -688,6 +748,7 @@ function updateAim(now) {
   const R = clamp(Math.min(S.W, S.H) * 0.09, 34, 70);
   let best = null, bestScore = Infinity, cur = null;
   for (const p of S.picks) {
+    if (p.dim && S.mode === 'ar') continue; // not visible right now: never announce it as what you are aiming at
     const d = Math.hypot(p.x - S.cx, p.y - S.cy);
     if (d > R + Math.min(p.r, 20)) continue;
     const score = d - p.prio * 6;
@@ -728,7 +789,9 @@ aimEl.addEventListener('click', () => { if (S.aim) select(S.aim.obj); });
 
 // ---------- automatic calibration ----------
 const autocal = new AutoCal(video);
-let lastCalToast = 0;
+let lastCalToast = -Infinity;
+const fovFromF = f => { const vw = video.videoWidth, vh = video.videoHeight; return 2 * Math.atan((Math.max(vw, vh) / 2) / (f / S.scale0)) / D2R; };
+const CAL_NAME = { sun: 'el Sol', moon: 'la Luna', stars: 'las estrellas' };
 function runAutoCal(now) {
   if (S.mode !== 'ar' || !S.camera || !S.Vraw || !video.videoWidth) return;
   const vw = video.videoWidth, vh = video.videoHeight;
@@ -736,38 +799,51 @@ function runAutoCal(now) {
   autocal.step({
     now, V: S.Vraw, f: fRaw, cx: S.cx, cy: S.cy, W: S.W, H: S.H, scale: S.scale0, bodies: S.bodies,
     project: projectWith,
-    calibrate: store.autoCal && S.zoom === 1,
+    calibrate: store.autoCal && S.zoom === 1 && !S.aligning,
     alt: Math.asin(clamp(-S.Vraw[8], -1, 1)) / D2R,
     sunAlt: S.sunAlt ?? 0,
-    stars: brightStars,
+    still: S.still, qRaw: orient.raw, sa: screenAngle(), minDim: Math.min(S.W, S.H),
+    model: { head: store.calib, tilt: store.tilt, f: fRaw },
+    catalog: brightCatalog,
     exposure: () => { try { const st = S.track?.getSettings?.(); return st && st.exposureTime ? { t: st.exposureTime, iso: st.iso } : null; } catch { return null; } },
     onIndoor: setIndoor,
-    fovFromF: f => 2 * Math.atan((Math.max(vw, vh) / 2) / (f / S.scale0)) / D2R,
+    fovFromF,
     onFov: (deg, first) => {
       const before = store.fovCam;
       store.fovCam = Math.round((first ? deg : before + (deg - before) * 0.3) * 2) / 2;
       save(); syncSettings();
       if (first && Math.abs(store.fovCam - before) >= 1) { toast(`Campo de visión ajustado a ${store.fovCam}°`); track('auto_calibration', { calibration_kind: 'fov' }); }
     },
-    onHeading: (d, name) => {
-      store.calib = clamp(((store.calib + d + 540) % 360) - 180, -180, 180);
+    // The sky fit: compass, vertical offset and (with spread-out samples) field of view, applied at once.
+    onSolve: r => {
+      const dHead = ((r.head - store.calib + 540) % 360) - 180, dTilt = r.tilt - store.tilt;
+      const fov = r.f ? Math.round(fovFromF(r.f) * 10) / 10 : store.fovCam, dFov = fov - store.fovCam;
+      S.sessionCal = true; store.calInfo = S.calInfo = { src: r.src, t: Date.now() }; // confirmed, even if nothing moves
+      if (Math.abs(dHead) < 0.15 && Math.abs(dTilt) < 0.15 && Math.abs(dFov) < 0.3) { save(); return; }
+      const big = Math.hypot(dHead, dTilt) > 1 || Math.abs(dFov) > 2;
+      store.calib = Math.round(r.head * 100) / 100; store.tilt = Math.round(r.tilt * 100) / 100;
+      if (r.f && fov > 30 && fov < 110) store.fovCam = fov;
       orient.userOffset = store.calib; save(); syncSettings();
-      if (now - lastCalToast > 30000) { lastCalToast = now; track('auto_calibration', { calibration_kind: name === 'Sol' ? 'sun' : name === 'Luna' ? 'moon' : 'stars' }); toast(`Brújula ajustada con ${name === 'Sol' ? 'el Sol' : name === 'Luna' ? 'la Luna' : 'las estrellas'}`); }
+      if (big && now - lastCalToast > 20000) {
+        lastCalToast = now;
+        track('auto_calibration', { calibration_kind: r.src });
+        toast(`Cielo alineado con ${CAL_NAME[r.src] || 'el cielo'}`);
+      }
     },
   });
 }
 
-// Bright stars and planets above the horizon, for the star-pattern compass correction (cached 1 s).
+// Bright stars and planets above the horizon, for the star-pattern alignment (cached 1 s).
 let brightCache = { t: 0, list: [] };
-function brightStars() {
+function brightCatalog() {
   const now = Date.now();
   if (now - brightCache.t < 1000) return brightCache.list;
-  const sky = S.sky, list = [], w = [0, 0, 0];
-  for (let i = 0; i < sky.stars.length && sky.stars[i][2] < 3; i++) {
-    eqToEnu(sky.starVec, i * 3, w);
-    if (w[2] > 0.1) list.push(azAltFromEnu(w));
+  const sky = S.sky, list = [];
+  for (let i = 0; i < sky.stars.length && sky.stars[i][2] < 3.2; i++) {
+    const w = eqToEnu(sky.starVec, i * 3, [0, 0, 0]);
+    if (w[2] > 0.09) list.push({ v: w, mag: sky.stars[i][2] });
   }
-  for (const b of S.bodies) if (b.kind === 'planet' && b.mag < 1.5 && b.alt > 5) list.push({ az: b.az, alt: b.alt });
+  for (const b of S.bodies) if (b.kind === 'planet' && b.mag < 1.5 && b.alt > 5) list.push({ v: b.v.slice(), mag: b.mag });
   brightCache = { t: now, list };
   return list;
 }
@@ -788,9 +864,13 @@ function frame(t) {
   if (now - S.bodyT > 2000) { S.bodies = solarSystem(new Date(now), S.lat, S.lon, S.h); S.sunAlt = S.bodies[0].alt; S.bodyT = now; }
   computeView(dt);
   animateTo(dt);
+  // Daylight through the camera: only the Sun, the Moon, bright planets and aircraft can be seen,
+  // so faint stars, deep-sky objects and most satellites are hidden and the rest drawn softly.
+  S.day = S.mode === 'ar' && S.camera && S.sunAlt > -4;
   const g = ctx2d;
   g.setTransform(S.dpr, 0, 0, S.dpr, 0, 0);
   labelGrid = new Set();
+  reserveHud();
   S.picks = [];
   skyBackground();
   if (store.layers.grid) drawGrid();
@@ -808,6 +888,7 @@ function frame(t) {
   drawTape();
   drawDial();
   runAutoCal(t);
+  alignHint(t);
   if (t - (S.statusT || 0) > 250) { S.statusT = t; updateStatus(); }
 }
 
@@ -829,7 +910,7 @@ canvas.addEventListener('pointerdown', e => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: performance.now() });
   if (pointers.size === 2) {
     const [a, b] = [...pointers.values()];
-    gesture = { pinch: Math.hypot(a.x - b.x, a.y - b.y), fov: S.fov, zoom: S.zoom };
+    gesture = { pinch: Math.hypot(a.x - b.x, a.y - b.y), fov: S.fov, zoom: S.zoom, fovCam: store.fovCam };
   }
   S.anim = null;
 });
@@ -841,8 +922,17 @@ canvas.addEventListener('pointermove', e => {
   if (pointers.size === 2 && gesture) {
     const [a, b] = [...pointers.values()];
     const k = Math.hypot(a.x - b.x, a.y - b.y) / gesture.pinch;
-    if (S.mode === 'ar') S.zoom = clamp(gesture.zoom * k, 1, 8);
+    if (S.aligning) store.fovCam = Math.round(clamp(2 * Math.atan(Math.tan(gesture.fovCam * D2R / 2) / k) / D2R, 30, 110) * 10) / 10;
+    else if (S.mode === 'ar') S.zoom = clamp(gesture.zoom * k, 1, 8);
     else S.fov = clamp(gesture.fov / k, 8, 110);
+    return;
+  }
+  if (S.aligning && pointers.size === 1) {
+    // drag the drawn sky onto the real one: sideways turns the compass, up and down the vertical offset
+    const alt = curAz().alt;
+    store.calib = ((store.calib - Math.atan(dx / S.f) / Math.max(0.35, Math.cos(alt * D2R)) / D2R + 540) % 360) - 180;
+    store.tilt = clamp(store.tilt - Math.atan(dy / S.f) / D2R, -15, 15);
+    orient.userOffset = store.calib;
     return;
   }
   if (S.mode !== 'ar' && pointers.size === 1) {
@@ -856,6 +946,7 @@ const endPointer = e => {
   pointers.delete(e.pointerId);
   if (pointers.size < 2) gesture = null;
   if (!p || pointers.size) return;
+  if (S.aligning) { save(); syncSettings(); return; }
   if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 8 && performance.now() - p.t0 < 500) tap(e.clientX, e.clientY);
 };
 canvas.addEventListener('pointerup', endPointer);
@@ -874,7 +965,7 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'ArrowDown') S.pitch = clamp(S.pitch - step, -85, 89.5);
   else if (e.key === '+' || e.key === '=') S.fov = clamp(S.fov / 1.2, 8, 110);
   else if (e.key === '-') S.fov = clamp(S.fov * 1.2, 8, 110);
-  else if (e.key === 'Escape') { closePanels(); closeSheet(); }
+  else if (e.key === 'Escape') { if (S.aligning) endAlign(false); else { closePanels(); closeSheet(); } }
   else if (e.key === '/') { e.preventDefault(); openPanel('search'); }
 });
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -917,15 +1008,19 @@ function select(obj) {
 function closeSheet() { const o = S.framed; S.framed = null; select(null); if (o) lookAt(o); }
 $('#sheetClose').addEventListener('click', closeSheet);
 
+// "Está en el centro": the user aims the reticle at the object; heading and vertical offset follow.
 function calibrateOn(obj) {
   const v = vecOf(obj);
-  if (!v) return;
-  const want = azAltFromEnu(v).az, have = curAz().az;
-  let d = ((want - have + 540) % 360) - 180;
-  store.calib = clamp(((store.calib + d + 540) % 360) - 180, -180, 180);
-  orient.userOffset = store.calib;
+  if (!v || !orient.raw) return;
+  const fRaw = S.f / S.zoom;
+  const r = solve([{ t: 0, q: orient.raw, sa: screenAngle(), pts: [{ o: [0, 0], v }] }], { head: store.calib, tilt: store.tilt, f: fRaw });
+  if (!r || r.rms > 0.05) return;
+  const d = Math.hypot(((r.head - store.calib + 540) % 360) - 180, r.tilt - store.tilt);
+  store.calib = Math.round(r.head * 100) / 100; store.tilt = clamp(Math.round(r.tilt * 100) / 100, -15, 15);
+  orient.userOffset = store.calib; autocal.reset();
   save(); syncSettings();
-  toast(`Brújula corregida ${d > 0 ? '+' : ''}${d.toFixed(1)}°`);
+  store.calInfo = S.calInfo = { src: 'center', t: Date.now() }; save(); syncSettings();
+  toast(`Cielo alineado (${fmt.num(d, 1)}°)`);
 }
 
 // ---------- smooth camera moves (manual mode) ----------
@@ -979,19 +1074,49 @@ document.querySelectorAll('#panel-layers input[type=checkbox]').forEach(cb => {
 
 // Settings
 function syncSettings() {
-  $('#calib').value = store.calib; $('#calibVal').textContent = `${store.calib > 0 ? '+' : ''}${Number(store.calib).toFixed(1)}°`;
-  $('#fov').value = store.fovCam; $('#fovVal').textContent = `${store.fovCam}°`;
+  $('#calib').value = store.calib; $('#calibVal').textContent = `${store.calib > 0 ? '+' : ''}${fmt.num(store.calib, 1)}°`;
+  $('#tilt').value = store.tilt; $('#tiltVal').textContent = `${store.tilt > 0 ? '+' : ''}${fmt.num(store.tilt, 1)}°`;
+  $('#fov').value = store.fovCam; $('#fovVal').textContent = `${fmt.num(store.fovCam, 1)}°`;
+  $('#calInfo').textContent = calInfoText();
   $('#autoCal').checked = store.autoCal;
   $('#night').checked = store.night; document.body.classList.toggle('night', store.night);
   $('#lat').value = store.manualLoc ? store.manualLoc.lat : '';
   $('#lon').value = store.manualLoc ? store.manualLoc.lon : '';
-  $('#decl').textContent = `${orient.declination.toFixed(1)}°`;
+  $('#decl').textContent = `${fmt.num(orient.declination, 1)}°`;
 }
 $('#calib').addEventListener('input', e => { store.calib = Number(e.target.value); orient.userOffset = store.calib; save(); syncSettings(); });
 $('#fov').addEventListener('input', e => { store.fovCam = Number(e.target.value); save(); syncSettings(); });
+$('#tilt').addEventListener('input', e => { store.tilt = Number(e.target.value); save(); syncSettings(); });
+function calInfoText() {
+  const c = S.calInfo || store.calInfo;
+  if (!c) return 'Todavía no';
+  const min = Math.round((Date.now() - c.t) / 60000);
+  const when = min < 1 ? 'ahora' : min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.round(min / 60)} h` : `hace ${Math.round(min / 1440)} d`;
+  return `${{ sun: 'Con el Sol', moon: 'Con la Luna', stars: 'Con estrellas', manual: 'A mano', center: 'Con un objeto' }[c.src] || 'Sí'}, ${when}`;
+}
+// Manual alignment: the user drags the drawn sky onto the camera image (see the pointer handlers).
+let alignBefore = null;
+function startAlign() {
+  if (S.mode !== 'ar' || !S.camera) { toast('Activa la cámara para alinear'); return; }
+  closePanels(); select(null);
+  alignBefore = { calib: store.calib, tilt: store.tilt, fovCam: store.fovCam };
+  S.aligning = true; S.zoom = 1;
+  $('#alignBar').hidden = false; document.body.classList.add('aligning');
+}
+function endAlign(keep) {
+  if (!S.aligning) return;
+  S.aligning = false;
+  $('#alignBar').hidden = true; document.body.classList.remove('aligning');
+  if (!keep && alignBefore) Object.assign(store, alignBefore);
+  else if (keep) { autocal.reset(); S.sessionCal = true; store.calInfo = S.calInfo = { src: 'manual', t: Date.now() }; track('auto_calibration', { calibration_kind: 'manual' }); }
+  orient.userOffset = store.calib; save(); syncSettings();
+}
+$('#alignBtn').addEventListener('click', startAlign);
+$('#alignDone').addEventListener('click', () => endAlign(true));
+$('#alignUndo').addEventListener('click', () => endAlign(false));
 $('#autoCal').addEventListener('change', e => { store.autoCal = e.target.checked; autocal.reset(); save(); syncSettings(); });
 $('#night').addEventListener('change', e => { store.night = e.target.checked; save(); syncSettings(); });
-$('#resetCalib').addEventListener('click', () => { autocal.reset(); store.calib = 0; store.fovCam = DEFAULTS.fovCam; orient.userOffset = 0; save(); syncSettings(); });
+$('#resetCalib').addEventListener('click', () => { autocal.reset(); store.calib = 0; store.tilt = 0; store.fovCam = DEFAULTS.fovCam; store.calInfo = S.calInfo = null; orient.userOffset = 0; save(); syncSettings(); });
 $('#locForm').addEventListener('submit', e => {
   e.preventDefault();
   const lat = parseFloat($('#lat').value.replace(',', '.')), lon = parseFloat($('#lon').value.replace(',', '.'));
@@ -1072,10 +1197,19 @@ $('#above').addEventListener('change', e => { store.aboveOnly = e.target.checked
 
 // ---------- messages ----------
 let toastTimer;
-function toast(msg) {
+function toast(msg, ms = 4200) {
   const t = $('#banner');
   t.querySelector('span').textContent = msg; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 4200);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+// Once per session, if nothing has aligned the sky yet, say what to point at.
+function alignHint(t) {
+  if (S.hinted || S.mode !== 'ar' || !S.camera || S.indoor || S.aligning || !store.autoCal || t - (S.camT || t) < 5000) return;
+  S.hinted = true;
+  if (S.sessionCal) return;
+  const moon = S.bodies.find(b => b.id === 'Moon');
+  const what = S.sunAlt > 3 ? 'al Sol' : S.sunAlt < -8 && moon && moon.alt > 8 ? 'a la Luna' : S.sunAlt < -8 ? 'a una zona con estrellas brillantes' : null;
+  if (what) toast(`Para que el dibujo encaje con la imagen, apunta ${what} y mantén el móvil quieto un par de segundos. AboveUs se alinea solo.`, 9000);
 }
 
 // ---------- modes ----------
@@ -1084,7 +1218,7 @@ function setMode(mode) {
   document.body.dataset.mode = mode;
   $('#modeBtn span').textContent = mode === 'ar' ? 'Mover' : 'Cámara';
   $('#modeBtn').setAttribute('aria-label', mode === 'ar' ? 'Cambiar a modo manual' : 'Cambiar a realidad aumentada');
-  if (mode !== 'ar') { S.wantAR = false; stopCamera(); S.zoom = 1; video.style.transform = ''; }
+  if (mode !== 'ar') { endAlign(true); S.wantAR = false; stopCamera(); S.zoom = 1; video.style.transform = ''; }
 }
 
 async function startAR() {

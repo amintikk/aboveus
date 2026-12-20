@@ -19,7 +19,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "catalog": "python3 scripts/build_catalog.py",
-    "test": "node tests/stars.test.mjs && node tests/autocal.test.mjs"
+    "test": "node tests/skycal.test.mjs && node tests/indoor.test.mjs && node tests/autocal.test.mjs"
   },
   "devDependencies": {
     "sharp": "^0.35.6",

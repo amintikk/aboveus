@@ -41,6 +41,8 @@ export class DeviceOrientation {
   constructor() {
     this.q = null;          // smoothed, magnetic-or-true according to declination
     this.target = null;
+    this.raw = null;        // like target, but without the user/automatic heading correction (for calibration)
+    this.history = [];      // [{t, q: raw}] over the last second, to look up the orientation of a past instant
     this.absolute = false;  // whether alpha is referenced to north
     this.declination = 0;   // degrees east
     this.userOffset = 0;    // manual calibration, degrees
@@ -96,24 +98,57 @@ export class DeviceOrientation {
     }
     const q = quat.fromEuler(alpha * D2R, e.beta * D2R, e.gamma * D2R);
     // Magnetic -> true north: rotate the world by -declination about Up; plus user calibration.
-    const corr = quat.aroundZ(-(this.declination + this.userOffset) * D2R);
-    this.target = quat.mul(corr, q);
+    this.raw = quat.mul(quat.aroundZ(-this.declination * D2R), q);
+    this.target = quat.mul(quat.aroundZ(-this.userOffset * D2R), this.raw);
+    const t = typeof e.timeStamp === 'number' && e.timeStamp > 0 ? e.timeStamp : performance.now();
+    this.history.push({ t, q: this.raw });
+    while (this.history.length > 2 && t - this.history[0].t > 1000) this.history.shift();
     this.lastEvent = performance.now();
     if (!this.q) this.q = this.target;
   }
 
+  // Orientation (with the heading correction in use now) at time t (performance.now() clock), interpolated
+  // from the recent sensor history; null when t is outside it.
+  at(t) {
+    const h = this.history;
+    if (h.length < 2 || t < h[0].t || t > h[h.length - 1].t + 50) return null;
+    let i = h.length - 1;
+    while (i > 0 && h[i - 1].t > t) i--;
+    const a = h[Math.max(0, i - 1)], b = h[i];
+    const raw = b.t > a.t && t < b.t ? quat.slerp(a.q, b.q, (t - a.t) / (b.t - a.t)) : b.q;
+    return quat.mul(quat.aroundZ(-this.userOffset * D2R), raw);
+  }
+
   // Called once per animation frame: adaptive low-pass (steady when still, responsive when moving).
-  update(dt = 16) {
+  // `goal` replaces the latest reading, e.g. by the orientation when the camera frame on screen was taken.
+  update(dt = 16, goal = null) {
     if (!this.target) return null;
-    const ang = quat.angle(this.q, this.target);
+    const g = goal || this.target;
+    const ang = quat.angle(this.q, g);
     const k = Math.min(1, Math.max(0.3, ang / (6 * D2R))) * Math.min(2, dt / 16);
-    this.q = quat.slerp(this.q, this.target, Math.min(1, k));
+    this.q = quat.slerp(this.q, g, Math.min(1, k));
     return this.q;
   }
 }
 
 function norm(a) { return ((a % 360) + 360) % 360; }
 function angDiff(a, b) { return ((a - b + 540) % 360) - 180; }
+
+// Camera model shared by the renderer and the calibration solver.
+// View matrix V (rows: screen right, screen up, back) maps world ENU to the camera frame:
+// V = Rx(tilt) * Rz(screen angle) * R^T, where R is the device->world rotation of quaternion q.
+// tilt (deg) corrects a vertical offset between the sensors and the camera image: positive when the
+// camera really points lower than the sensors say, which draws the sky higher on screen.
+export function viewMatrix(q, sa, tiltDeg = 0) {
+  const R = quat.matrix(q), c = Math.cos(sa), s = Math.sin(sa);
+  const RT = [R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]];
+  const Rr = [c * RT[0] - s * RT[3], c * RT[1] - s * RT[4], c * RT[2] - s * RT[5]];
+  const U = [s * RT[0] + c * RT[3], s * RT[1] + c * RT[4], s * RT[2] + c * RT[5]];
+  const B = [RT[6], RT[7], RT[8]];
+  if (!tiltDeg) return [...Rr, ...U, ...B];
+  const ct = Math.cos(tiltDeg * D2R), st = Math.sin(tiltDeg * D2R);
+  return [...Rr, U[0] * ct - B[0] * st, U[1] * ct - B[1] * st, U[2] * ct - B[2] * st, B[0] * ct + U[0] * st, B[1] * ct + U[1] * st, B[2] * ct + U[2] * st];
+}
 
 export function screenAngle() {
   const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (window.orientation || 0);

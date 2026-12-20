@@ -32,7 +32,7 @@ flowchart LR
     M[main.js<br/>state, view, canvas]
     W[sats.worker.js<br/>SGP4]
     O[orientation.js]
-    C[autocal.js]
+    C[autocal.js<br/>skycal.js]
     A[astro.js<br/>astronomy-engine]
     F[aircraft.js / routes.js]
   end
@@ -57,11 +57,12 @@ flowchart LR
 |---|---|
 | `src/app/main.js` | Settings, global state `S`, view model, canvas renderer, gestures, aiming, compass tape and dial, search, panels |
 | `src/app/astro.js` | Catalogue loading, J2000 to local horizon transform, refraction, Sun/Moon/planets via astronomy-engine, rise/set, Moon phase |
-| `src/app/orientation.js` | DeviceOrientation events to a smoothed quaternion, iOS compass handling, magnetic declination and user offset |
+| `src/app/orientation.js` | DeviceOrientation events to a smoothed quaternion, iOS compass handling, magnetic declination and heading correction, a 1 s sensor history, and the view matrix (`viewMatrix`) with the vertical correction |
 | `src/app/sats.worker.js` | TLE download and parsing, SGP4 propagation, sunlit test, sky tracks and pass prediction, in a Web Worker |
 | `src/app/aircraft.js` | ADS-B feed polling and dead-reckoning between polls |
 | `src/app/routes.js` | Route lookup by callsign and the geometric plausibility check |
-| `src/app/autocal.js` | Field of view from image motion, compass from the Moon/Sun and from star patterns, indoor detection |
+| `src/app/autocal.js` | Camera-frame analysis: field of view from image motion, finding the Sun, the Moon and star patterns in the image, indoor detection |
+| `src/app/skycal.js` | Least-squares fit of the camera model (compass, vertical correction, focal length) to the sky samples |
 | `src/app/info.js` | Object detail sheets and Spanish Wikipedia summaries |
 
 ## Coordinate frames
@@ -141,14 +142,30 @@ can still point to them.
 
 ### From device orientation to view matrix
 
-`viewFromQuat(q)` turns the device quaternion into `V = Rz(screenAngle) * R^T`. `R` maps device
-coordinates to ENU; its transpose maps ENU to the device frame (x right, y towards the top of the
-device, z out of the screen). The rear camera looks along the device's -z axis, which is why visible
-points have negative `z`. `Rz(screenAngle)` rotates the x and y axes by `screen.orientation.angle`
-(falling back to `window.orientation`) so the sky stays upright in landscape.
+`viewMatrix(q, screenAngle, tilt)` in `orientation.js` turns the device quaternion into
+`V = Rx(tilt) * Rz(screenAngle) * R^T`. The renderer and the calibration solver share this one
+camera model. `R` maps device coordinates to ENU; its transpose maps ENU to the device frame (x right,
+y towards the top of the device, z out of the screen). The rear camera looks along the device's -z
+axis, which is why visible points have negative `z`. `Rz(screenAngle)` rotates the x and y axes by
+`screen.orientation.angle` (falling back to `window.orientation`) so the sky stays upright in
+landscape. `Rx(tilt)` is the **vertical correction** (`store.tilt`, degrees, limited to -15 .. 15):
+a rotation about the camera's horizontal axis that absorbs accelerometer bias, image stabilisation
+or lens mounting. It is positive when the camera really points lower than the sensors say, which
+draws the sky higher on screen.
 
 Two view matrices exist in AR mode: `S.V` (smoothed, used for drawing) and `S.Vraw` (unsmoothed,
 used by the calibration code so that the smoothing lag does not look like image motion).
+
+### Frame and orientation sync
+
+The camera picture lags the motion sensors by about 0.1 s, so a sky drawn with the latest reading
+runs ahead of the image when the phone turns. Where `requestVideoFrameCallback` exists (Chrome,
+Safari), `watchFrames()` stores the capture time of the camera frame on screen (`captureTime`) in
+`S.frameT`. If it is less than 400 ms old, `computeView()` asks `orient.at(S.frameT)` for the
+orientation at that instant and smooths towards it instead of the latest reading. `at(t)`
+interpolates (slerp) between the two surrounding entries of a sensor history that covers the last
+second, and applies the heading correction in use now; outside the history it returns `null` and
+the latest reading is used. Browsers without the callback keep the previous behaviour.
 
 ### Horizon and ground
 
@@ -179,9 +196,12 @@ it (translucent over the camera image, opaque in the drawn sky).
   package) gives the declination for the current date and position whenever the location changes.
   The final orientation is `aroundZ(-(declination + userOffset)) * q`: a rotation of the world about
   Up that turns magnetic north into true north and applies the user's (or the auto-calibration's)
-  correction.
-- **Smoothing.** `update(dt)` is called once per animation frame and slerps the displayed quaternion
-  towards the latest target with `k = clamp(angle / 6 degrees, 0.3, 1) * min(2, dt / 16 ms)`. Small
+  heading correction. The same orientation without that correction is kept as `orient.raw`, and the
+  last second of raw readings (with event timestamps) as `orient.history`: calibration samples store
+  the raw orientation, and the history serves the [frame sync](#frame-and-orientation-sync).
+- **Smoothing.** `update(dt, goal)` is called once per animation frame and slerps the displayed
+  quaternion towards the latest target (or towards `goal`, the orientation at the camera frame's
+  capture time) with `k = clamp(angle / 6 degrees, 0.3, 1) * min(2, dt / 16 ms)`. Small
   jitter is filtered heavily; a fast turn (6 degrees or more of lag) is followed at once.
 - If no orientation event arrives within 3 seconds of entering AR mode, the app explains why and
   falls back to manual mode.
@@ -247,7 +267,11 @@ layer is enabled, and immediately when the observer moves more than 0.05 degrees
 for a 135 nautical mile radius (about 250 km).
 
 Aircraft on the ground are dropped. The geometric altitude is used when present, the barometric one
-otherwise. Each record keeps the time of its last position (`now - seen_pos`).
+otherwise. Each record keeps the time of its last position, computed from the feed's own timestamp:
+`now` in the response (seconds or milliseconds) minus `seen_pos` (falling back to `seen`). The time
+the response arrived is not used, because the caching proxy may serve a copy a few seconds old. If
+the feed's `now` is missing, more than 2 s in the future or more than 60 s in the past (clock skew),
+the local clock is used instead.
 
 ### Extrapolation
 
@@ -286,12 +310,21 @@ does not, the sheet says that the registered route does not match the current po
 
 ## Automatic calibration
 
-Phone compasses are often off by several degrees and browsers do not report the camera's field of
-view. `autocal.js` corrects both from the camera image. It runs at most every 90 ms, on a greyscale
-frame scaled to **160 px wide** (luma = 0.299 R + 0.587 G + 0.114 B), and only in AR mode with a
-camera. The calibrations described below also require auto-calibration to be enabled, zoom at 1
-and the phone not to be indoors; [indoor detection](#indoor-detection) runs on every analysed frame
-regardless. It uses the unsmoothed view `S.Vraw` and the uncalibrated focal length.
+The app draws the sky with three numbers the sensors cannot give exactly:
+
+- **Compass** (`store.calib`, degrees about the vertical): phone magnetometers are often off by
+  several degrees.
+- **Vertical correction** (`store.tilt`, degrees about the camera's horizontal axis, limited to
+  -15 .. 15; see [the view matrix](#from-device-orientation-to-view-matrix)).
+- **Focal length**, that is the field of view of the cropped camera picture (`store.fovCam`), which
+  browsers do not report.
+
+`autocal.js` analyses the camera image and `skycal.js` fits those three numbers to what it finds.
+`AutoCal.step()` runs at most every 90 ms, on a greyscale frame scaled to **160 px wide**
+(luma = 0.299 R + 0.587 G + 0.114 B), and only in AR mode with a camera.
+[Indoor detection](#indoor-detection) runs on every analysed frame; everything else also requires
+auto-calibration to be enabled, zoom at 1, manual alignment not in progress and the phone not to be
+indoors. The analysis uses the unsmoothed view `S.Vraw` and the focal length without zoom.
 
 ### Field of view from optical flow
 
@@ -322,51 +355,105 @@ content moved in pixels. Their ratio is the error of the focal length in use.
 Because the search starts from the prediction made with the current focal length and the estimate
 feeds back into it, the loop converges: once prediction and measurement agree, the ratio is 1.
 
-### Compass from the Moon or the Sun
+This estimate is only a first approximation. Once the sky fit below has measured the field of view,
+image flow stops for the rest of the session (`AutoCal.skyF`), until calibration is reset.
 
-1. Count pixels brighter than 235 (out of 255). If there are none, or more than 4% of the frame is
-   that bright (a daytime sky), stop.
-2. For the Moon and the Sun, if they are at least 3 degrees above the horizon, project their
-   predicted position and search a circle of 20 degrees around it.
-3. Find the brightest pixel in the circle and flood-fill from it with a threshold of
-   `max(200, 0.85 * peak)` (at most 4000 pixels).
-4. Reject the blob if it is larger than 3% (Sun) or 1.2% (Moon) of the frame, or if its compactness
-   (fill ratio of its bounding box times the box's aspect ratio) is below 0.35. This rules out
-   street lamps, windows and clouds.
-5. Convert the blob's centroid back to azimuth and altitude with the current model. Altitude comes
-   from gravity and is reliable, so a difference of more than 7 degrees means the blob is not the
-   body.
-6. Keep the azimuth differences from the last 2.5 seconds. With 6 or more samples, a MAD under 0.8
-   degrees and a median above 0.3 degrees, correct the compass by **80% of the median**. Applying
-   only part of the error avoids overshooting from a biased sample.
+### Sky alignment: samples
 
-### Compass from star patterns
+The Sun, the Moon and star patterns are only looked for while the phone is **still**: the sensor
+orientation changed by less than 0.35 degrees over the last 300 ms (`trackStillness()` in
+`main.js`). Then the camera frame and the orientation belong to the same instant. Each detection
+becomes a **sample** that stores the raw sensor orientation (`orient.raw`, without the heading
+correction) and the screen angle, plus, for each object found, where it really is on screen and its
+true ENU direction. Because the raw orientation is kept, a sample stays valid after any correction
+and the fit simply improves as samples accumulate.
 
-At night (Sun below -8 degrees), every 350 ms a sharper **480 px wide** frame is analysed:
+**The Sun** (searched at any time when it is at least 2 degrees up). `findSun()` looks in a circle of
+18 degrees around where the current model puts it:
 
-1. **Point sources.** A 15 px box blur computed with an integral image gives the local background.
-   Noise is 1.5 times the median absolute residual on a sparse 6 px grid (at least 2). A pixel is a
-   candidate if it is at least 60, exceeds the background by `max(22, 6 * noise)`, and is the
-   maximum of its 5x5 neighbourhood. Its footprint (pixels above half the peak residual within 9x9)
-   must be at most 20 pixels: stars are small, lamps and windows are not. The centroid is weighted,
-   and the 40 strongest detections are kept.
-2. Detections are converted to azimuth and altitude; only altitudes between 8 and 75 degrees are
-   used.
-3. **Catalogue.** Stars brighter than magnitude 3 and planets brighter than magnitude 1.5, above the
-   horizon, recomputed at most once per second, restricted to the same altitude band.
-4. **Voting.** Every detection is paired with every catalogue object whose altitude differs by at
-   most 1.5 degrees and whose azimuth differs by at most 15 degrees. The azimuth differences go into
-   a histogram with 0.5 degree bins. The support of a bin is the number of **distinct catalogue
-   objects** in it and its two neighbours.
-5. The best bin needs a support of at least 3 and at least `1.6 * second + 0.5`, where `second` is
-   the best support more than 3 bins away. A clear peak gives one estimate (the median of its
-   differences).
-6. With 4 estimates within 4 seconds, MAD under 0.5 degrees and median above 0.3 degrees, the
-   compass is corrected by 80% of the median. If the estimates agree but the error is tiny, the last
-   3 are kept.
+1. The saturation threshold is `max(235, peak - 6)`; with no pixel at 235 or more, stop. A frame more
+   than 30% saturated is rejected: it has no reliable centre.
+2. With an integral image of the saturated mask, find the densest saturated window with a half-width
+   of about 1.2 degrees (the disc plus bloom). Bright cloud edges and glare surround the Sun, so the
+   densest core is a better cue than the largest blob. If less than half of that window is saturated,
+   it is a cloud edge, not the Sun.
+3. The centre is the centroid of the saturated pixels within 2.5 core radii of it, computed twice.
 
-Because altitude is trusted, only azimuth has to be found, which turns a 2D pattern-matching problem
-into a 1D vote that is cheap and hard to fool with a few spurious points.
+**The Moon** (only when the Sun is below -3 degrees and the Moon at least 2 degrees up). `findMoon()`
+gives up if no pixel exceeds 235 or more than 4% of the frame does (a bright scene). It flood-fills
+from the brightest pixel in the 18 degree circle with a threshold of `max(200, 0.85 * peak)` and
+rejects the blob if its compactness (fill ratio of its bounding box times the box's aspect ratio)
+is below 0.35 or if it covers more than a disc of about 2.5 degrees radius: lamps and windows are
+bigger than the Moon plus its glare.
+
+**Star patterns** (Sun below -8 degrees, every 350 ms). `stars()` analyses a sharper **480 px wide**
+frame:
+
+1. **Point sources** (`detectPoints()`). A 15 px box blur computed with an integral image gives the
+   local background. Noise is 1.5 times the median absolute residual on a sparse 6 px grid (at
+   least 2). A pixel is a candidate if it is at least 60, exceeds the background by
+   `max(22, 6 * noise)`, and is the maximum of its 5x5 neighbourhood. Its footprint (pixels above half
+   the peak residual within 9x9) must be at most 20 pixels: stars are small, lamps and windows are
+   not. The centroid is weighted. The **15 strongest** detections are used.
+2. **Catalogue.** Stars brighter than magnitude 3.2 (above about 5 degrees) and planets brighter than
+   magnitude 1.5 (above 5 degrees), recomputed at most once per second. Those the current model puts
+   on or just around the screen are kept, and the **20 brightest** of them are matched.
+3. **Voting** (`matchStars()`). Every detection-catalogue pair within 12 degrees votes for the screen
+   shift between model and image in a 2D histogram with 0.7 degree bins. Because the field of view
+   may be wrong too, the vote is repeated at seven scales of the model positions (0.84, 0.9, 0.95, 1,
+   1.05, 1.11, 1.18). The support of a bin is the smaller of the number of distinct detections and
+   distinct catalogue objects in it and its eight neighbours. The best peak over all scales needs a support of at least **4** and a
+   margin of at least 2 over the best peak more than 2 bins away.
+4. **Refinement.** Starting from the median shift of the winning bin, pairs are matched one to one
+   with tolerances of 1, 0.5 and 0.35 degrees, and shift and scale are re-estimated by least squares
+   after each round (the scale is only fitted when the stars are spread out, and is limited to
+   0.7 .. 1.4). At least 4 pairs must survive every round, and the final rms residual must be under
+   0.3 degrees. The matched pairs become one sample.
+
+Samples older than **90 s** are dropped and at most 40 are kept. Their weight decays as
+`exp(-age / 45 s)`, since the compass error drifts as you move. A new sample of the same kind of
+object taken at a pointing within 1 degree of an earlier one replaces it, so holding still on one
+object does not swamp the fit.
+
+### Sky alignment: the fit
+
+`SkyCal.update()` runs at most every 400 ms after a new sample. It needs at least 3 samples (and 3
+points), or one star sample with 5 or more stars. `solve()` minimises the weighted squared angular
+error between where the model projects each true direction and where it was observed, over heading,
+tilt and `log(f)`:
+
+- Gauss-Newton with Levenberg damping and numerical derivatives, up to 12 iterations. Within a
+  sample, each point is weighted by `1 / sqrt(points)`, so a sample with many stars does not drown
+  the others.
+- One round of outlier rejection: points worse than `max(3.5 * median error, 0.6 degrees)` are
+  dropped and the fit is repeated.
+- The focal length is only fitted when there are at least 4 points and the observed points span at
+  least **30% of the shorter screen side**; otherwise a single point or a tight cluster cannot tell
+  a heading error from a scale error. If the fitted `f` changes by more than a factor 0.6 .. 1.6, the
+  fit is redone with `f` fixed.
+- The result is accepted if its rms error is at most **0.5 degrees** and `|tilt| <= 15`.
+
+`onSolve()` in `main.js` applies the result at once (no partial steps), unless all three changes are
+negligible (under 0.15 degrees for heading and tilt and 0.3 degrees of field of view). A fitted field
+of view is only applied between 30 and 110 degrees. A toast ("Cielo alineado con el Sol / la Luna /
+las estrellas") appears for changes over 1 degree (or 2 degrees of field of view), at most every
+20 s. The source and time are stored in `store.calInfo` and shown in the settings as "Última
+alineación".
+
+### Manual alignment
+
+In Ajustes, "Alinear a mano" (`startAlign()`) freezes automatic calibration and lets the user drag
+the drawn sky onto the camera image: a sideways drag turns the compass (scaled by
+`1 / cos(altitude)`), an up-down drag changes the vertical correction, and a pinch changes the field
+of view (30 .. 110 degrees). "Deshacer" restores the previous values; "Listo" keeps them, clears the
+sky samples and records the source as manual (`endAlign()`). From an object's sheet, "Lo tengo en el
+centro: calibrar" (`calibrateOn()`) solves heading and vertical correction together from a single
+point at the reticle. The settings also have sliders for the compass correction (-45 .. 45
+degrees), the vertical correction (-15 .. 15) and the field of view (30 .. 110).
+
+Once per session, about 5 s after the camera starts, if nothing has aligned the sky yet,
+`alignHint()` suggests pointing at the Sun (Sun above 3 degrees), the Moon (Sun below -8 and Moon
+above 8 degrees) or a zone with bright stars (Sun below -8) and keeping the phone still.
 
 ## Indoor detection
 
@@ -399,13 +486,14 @@ Everything is drawn on one 2D canvas, sized to the window at a device pixel rati
 `frame()` runs on `requestAnimationFrame` and does nothing while the page is hidden.
 
 1. Every 1 s: rebuild the J2000 to ENU matrix. Every 2 s: recompute Sun, Moon and planets.
-2. Update the view model (smoothed orientation or manual yaw/pitch).
+2. Update the view model (smoothed orientation, synced with the camera frame when possible, or manual
+   yaw/pitch).
 3. Draw, in this order: background (cleared over the camera image; otherwise a gradient that follows
    the horizon and the Sun's altitude), optional altitude/azimuth grid, constellation lines (one
    path, one stroke), selected constellation or satellite track, Sun/Moon/planets, aircraft,
    satellites, Messier objects, stars, ground and horizon with cardinal points, target ring or edge
    arrow, aim brackets and reticle, compass tape, compass dial.
-4. Run one auto-calibration step.
+4. Run one auto-calibration step and, once per session, the alignment hint.
 
 Choices that keep it fast on phones:
 
@@ -423,7 +511,19 @@ Choices that keep it fast on phones:
   with a CSS transform; its text is rewritten at most every 500 ms.
 - Glows are only drawn for stars brighter than magnitude 1.8.
 - The Moon is drawn with its real illuminated fraction, its bright limb turned towards the Sun's
-  projected position.
+  projected position. Over the camera image the Sun and the Moon are drawn instead as rings of their
+  real size (0.53 degrees across, at least 9 px in radius) with four short ticks around them, so the
+  real disc stays visible and any misalignment can be seen at a glance; the Moon's phase is only
+  drawn faintly inside its ring.
+
+### Daylight over the camera
+
+With the camera on and the Sun above -4 degrees (`S.day`), only bright objects can really be seen,
+so the drawing follows what the camera shows: only stars brighter than magnitude 1.2 are drawn,
+softly and without glows; no deep-sky objects; among satellites only space stations; planets fainter
+than magnitude -3.5 (all but Venus) are dimmed; constellation lines are fainter. Objects that are
+dimmed this way, or that are below the horizon, are marked in their pick record and, in AR mode, the
+aim label never announces them as the object you are pointing at.
 
 ## Aiming, tapping and search
 
@@ -517,14 +617,24 @@ small bursts. Any other `/api/` path returns 404.
 
 ## Tests
 
-The tests are plain Node scripts that render synthetic camera frames and feed them to `AutoCal`:
+The tests are plain Node scripts that render synthetic camera frames and feed them to `AutoCal`.
+`npm test` runs the three in order:
 
-- `node tests/stars.test.mjs`: star-pattern compass correction with a 3 degree error, no false
-  correction when the compass is right, and indoor detection at night (no exposure data) and by day
-  (with exposure data). Takes a few seconds.
-- `node tests/autocal.test.mjs`: field of view recovery (true 70 degrees, assumed 60) from a
-  textured panorama over 120 simulated frames of 100 ms (12 s), and compass correction from a
-  synthetic Moon. Slower: from about 40 seconds to a couple of minutes depending on the machine. Environment variables `FA`, `N`, `P` and `PA` change the
-  assumed field of view, number of frames, pitch and pitch amplitude.
+- `node tests/skycal.test.mjs`: end-to-end sky alignment. The synthetic sensors are off in compass
+  and vertical correction and the app assumes a 66 degree field of view while the camera "films" the
+  true sky from a series of still pointings. With the Sun (truth +4, +6 degrees, 52 degree field of
+  view), the Moon (+5, -3 degrees, 58) and a star pattern (-3, -4 degrees, 60), the fit recovers
+  heading and tilt to within about 0.05 degrees and the field of view to within about 0.1 degrees
+  (the checks allow 0.3 to 0.35 degrees and 1 to 1.5 degrees). A model that is already right stays
+  put, and a cloudy night with a few lamps produces no fit. Takes a few seconds.
+- `node tests/indoor.test.mjs`: indoor detection at night (no exposure data) and by day (with
+  exposure data), switching on under a ceiling and off again under the sky. Under a second.
+- `node tests/autocal.test.mjs`: field of view recovery from image motion (true 70 degrees, assumed
+  60) from a textured panorama over 120 simulated frames of 100 ms (12 s). Slower: from about 40
+  seconds to a couple of minutes depending on the machine. Environment variables `FA`, `N`, `P` and
+  `PA` change the assumed field of view, number of frames, pitch and pitch amplitude.
+
+The sky fit was also checked end to end in a browser with a synthetic camera stream, where it
+converged as in the Node tests.
 
 Each check prints `OK` or `FAIL`, and a script exits with code 1 if any of its checks fails.

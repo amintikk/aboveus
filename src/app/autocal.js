@@ -1,9 +1,12 @@
 // Automatic calibration from the camera image:
 //  1. Field of view: compares how far the image moves between frames with how far the sensors say
-//     the phone turned. The ratio is the error of the focal length we use to draw the sky.
-//  2. Compass: when the Moon or the Sun is in view, finds it in the image and corrects the heading.
-//  3. Compass at night: finds bright stars and planets in a sharper frame and matches the pattern.
-//  4. Indoors: recognises a ceiling (lit at night, dim and textured by day) and pauses calibration.
+//     the phone turned (only until the sky itself has measured it, see 2).
+//  2. Sky alignment: while the phone is still, finds the Sun (by day), the Moon (at night) or a pattern of
+//     bright stars and planets in the image, and stores where they really are. SkyCal (skycal.js) fits
+//     compass, vertical offset and field of view to those samples.
+//  3. Indoors: recognises a ceiling (lit at night, dim and textured by day) and pauses calibration.
+import { SkyCal } from './skycal.js';
+
 const W = 160; // analysis width in video pixels
 const WS = 480; // star analysis width
 const D2R = Math.PI / 180;
@@ -15,20 +18,21 @@ export class AutoCal {
     this.g = this.cv.getContext('2d', { willReadFrequently: true });
     this.prev = null;        // {prof:{x,y}, view, f, t}
     this.fovSamples = [];
-    this.headSamples = [];
     this.lastT = 0;
     this.fovLocked = false;  // a stable estimate was applied this session
     this.cvS = document.createElement('canvas');
     this.gS = this.cvS.getContext('2d', { willReadFrequently: true });
     this.starT = 0;
-    this.starSamples = [];
     this.indoor = false;     // current verdict
     this.indoorScore = 0;    // seconds of evidence, positive = indoors
     this.sceneT = 0;
     this.expSeen = null;     // exposure values seen, to know whether the browser reports them live
+    this.sky = new SkyCal();
+    this.skyF = false;       // the sky measured the field of view: image flow is no longer needed
+    this.found = null;       // last detection, for the interface: {src, t}
   }
 
-  reset() { this.prev = null; this.fovSamples = []; this.headSamples = []; this.starSamples = []; this.fovLocked = false; }
+  reset() { this.prev = null; this.fovSamples = []; this.fovLocked = false; this.sky.reset(); this.skyF = false; }
 
   // Grabs a small grey frame; returns {px, aw, ah} or null.
   grab() {
@@ -46,9 +50,11 @@ export class AutoCal {
   }
 
   // ctx: {now, V (raw view), f (focal px incl. zoom), cx, cy, scale (video->screen incl. zoom), W, H, project(v, V, f)->[x,y]|null,
-  //       bodies, onFov(deg), onHeading(deltaDeg, name), fovFromF(f)->deg}
-  //       calibrate (bool), alt (camera altitude, deg), sunAlt, stars() -> [{az, alt}], exposure() -> {t, iso}|null,
+  //       bodies, onFov(deg), fovFromF(f)->deg}
+  //       calibrate (bool), alt (camera altitude, deg), sunAlt, exposure() -> {t, iso}|null,
   //       onIndoor(bool)
+  //       still (phone steady for a moment), qRaw (sensor quaternion without heading correction), sa (screen
+  //       angle), model {head, tilt, f}, minDim, catalog() -> [{v, mag}], onSolve(result)
   step(ctx) {
     if (ctx.now - this.lastT < 90) return;
     const dt = Math.min(0.5, (ctx.now - this.lastT) / 1000);
@@ -57,9 +63,18 @@ export class AutoCal {
     if (!fr) return;
     this.scene(fr, ctx, dt);
     if (!ctx.calibrate || this.indoor) { this.prev = null; return; }
-    this.flow(fr, ctx);
-    this.bright(fr, ctx);
-    if (ctx.sunAlt < -8 && ctx.now - this.starT > 350) { this.starT = ctx.now; this.stars(ctx); }
+    if (!this.skyF) this.flow(fr, ctx);
+    if (ctx.still && ctx.qRaw) {
+      this.bright(fr, ctx);
+      if (ctx.sunAlt < -8 && ctx.now - this.starT > 350) { this.starT = ctx.now; this.stars(ctx); }
+    }
+    const r = this.sky.update(ctx.model, { now: ctx.now, minDim: ctx.minDim });
+    if (r) { if (r.f) this.skyF = true; ctx.onSolve(r); }
+  }
+
+  sample(ctx, pts, src) {
+    this.sky.add({ t: ctx.now, q: ctx.qRaw, sa: ctx.sa, pts, src });
+    this.found = { src, t: ctx.now };
   }
 
   // ---------- 4. indoors ----------
@@ -97,58 +112,34 @@ export class AutoCal {
     if (was !== this.indoor) { if (this.indoor) this.reset(); if (ctx.onIndoor) ctx.onIndoor(this.indoor); }
   }
 
-  // ---------- 3. heading from bright stars ----------
+  // ---------- 2b. star pattern ----------
   // Detects point sources (local maxima well above a smoothed background, small footprint) in a 480 px
-  // frame, converts them to azimuth/altitude with our model and pairs them with catalogue stars and planets.
-  // Altitude comes from gravity and is trusted (|dAlt| < 1.5°); the azimuth differences of all pairs vote
-  // in a histogram. A clear peak backed by 3+ different stars is one estimate; several consistent estimates
-  // in a few seconds correct the compass.
+  // frame and pairs them with the bright stars and planets the model puts on screen. Every pair votes for
+  // the screen shift between model and image in a 2D histogram; a clear peak backed by 4+ different stars
+  // is refined with a shift-and-scale fit and becomes one calibration sample.
   stars(ctx) {
     const v = this.video;
-    if (!v.videoWidth || v.readyState < 2 || !ctx.stars) return;
+    if (!v.videoWidth || v.readyState < 2 || !ctx.catalog) return;
     const aw = WS, ah = Math.round(WS * v.videoHeight / v.videoWidth);
     if (this.cvS.width !== aw || this.cvS.height !== ah) { this.cvS.width = aw; this.cvS.height = ah; }
     this.gS.drawImage(v, 0, 0, aw, ah);
     const d = this.gS.getImageData(0, 0, aw, ah).data;
     const px = new Float32Array(aw * ah);
     for (let i = 0, j = 0; j < px.length; i += 4, j++) px[j] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-    const det = detectPoints(px, aw, ah);
-    if (det.length < 3) return;
-    const k = ctx.scale * (v.videoWidth / aw), V = ctx.V;
-    const pts = [];
-    for (const p of det) {
-      const x = (p.u - aw / 2) * k + ctx.cx, y = (p.v - ah / 2) * k + ctx.cy;
-      const rx = (x - ctx.cx) / ctx.f, ry = -(y - ctx.cy) / ctx.f;
-      const w = [V[0] * rx + V[3] * ry - V[6], V[1] * rx + V[4] * ry - V[7], V[2] * rx + V[5] * ry - V[8]];
-      const alt = Math.asin(w[2] / Math.hypot(...w)) / D2R;
-      if (alt < 8 || alt > 75) continue;
-      pts.push({ az: Math.atan2(w[0], w[1]) / D2R, alt });
+    const k = ctx.scale * (v.videoWidth / aw);
+    const det = detectPoints(px, aw, ah).slice(0, 15).map(p => ({ o: [(p.u - aw / 2) * k, (p.v - ah / 2) * k] }));
+    if (det.length < 4) return;
+    const hw = ctx.W / 2 * 1.05, hh = ctx.H / 2 * 1.05, cat = [];
+    for (const c of ctx.catalog()) {
+      const p = ctx.project(c.v, ctx.V, ctx.f);
+      if (!p) continue;
+      const o = [p[0] - ctx.cx, p[1] - ctx.cy];
+      if (Math.abs(o[0]) < hw * 1.25 && Math.abs(o[1]) < hh * 1.25) cat.push({ v: c.v, p: o, mag: c.mag });
     }
-    const cat = ctx.stars().filter(s => s.alt > 8 && s.alt < 75);
-    if (pts.length < 3 || cat.length < 3) return;
-    // vote
-    const BIN = 0.5, RANGE = 15, NB = Math.round(2 * RANGE / BIN) + 1, hist = new Array(NB).fill(null).map(() => []);
-    for (const p of pts) for (let ci = 0; ci < cat.length; ci++) {
-      const c = cat[ci];
-      if (Math.abs(c.alt - p.alt) > 1.5) continue;
-      const dAz = ((c.az - p.az + 540) % 360) - 180;
-      if (Math.abs(dAz) > RANGE) continue;
-      hist[Math.round((dAz + RANGE) / BIN)].push({ d: dAz, ci });
-    }
-    const support = i => { const ids = new Set(); for (let j = i - 1; j <= i + 1; j++) if (hist[j]) for (const h of hist[j]) ids.add(h.ci); return ids.size; };
-    let best = -1, bs = 0, second = 0;
-    for (let i = 0; i < NB; i++) { const sp = support(i); if (sp > bs) { bs = sp; best = i; } }
-    for (let i = 0; i < NB; i++) if (Math.abs(i - best) > 3) second = Math.max(second, support(i));
-    if (bs < 3 || bs < second * 1.6 + 0.5) return;
-    const ds = [];
-    for (let j = best - 1; j <= best + 1; j++) if (hist[j]) for (const h of hist[j]) ds.push(h.d);
-    this.starSamples.push({ d: median(ds), t: ctx.now });
-    this.starSamples = this.starSamples.filter(s => ctx.now - s.t < 4000);
-    if (this.starSamples.length >= 4) {
-      const all = this.starSamples.map(s => s.d), m = median(all), mad = median(all.map(x => Math.abs(x - m)));
-      if (mad < 0.5 && Math.abs(m) > 0.3) { ctx.onHeading(m * 0.8, 'estrellas'); this.starSamples = []; }
-      else if (mad < 0.5) this.starSamples = this.starSamples.slice(-3);
-    }
+    if (cat.length < 4) return;
+    cat.sort((a, b) => a.mag - b.mag);
+    const m = matchStars(det, cat.slice(0, 20), ctx.f);
+    if (m) this.sample(ctx, m, 'stars');
   }
 
   // ---------- 1. focal length from image motion ----------
@@ -214,42 +205,139 @@ export class AutoCal {
     }
   }
 
-  // ---------- 2. heading from the Moon or the Sun ----------
+  // ---------- 2a. the Sun and the Moon ----------
   bright(fr, ctx) {
     const { px, aw, ah } = fr;
-    let n = 0;
-    for (let i = 0; i < px.length; i++) if (px[i] > 235) n++;
-    if (n === 0 || n > px.length * 0.04) return; // nothing bright, or a bright daytime sky
+    const k = ctx.scale * (this.video.videoWidth / aw); // screen px per analysis px
+    const fA = ctx.f / k;                               // focal length in analysis px
     for (const b of ctx.bodies) {
-      if ((b.id !== 'Moon' && b.id !== 'Sun') || b.alt < 3) continue;
+      const isSun = b.id === 'Sun', isMoon = b.id === 'Moon';
+      if (!(isSun || (isMoon && ctx.sunAlt < -3)) || b.alt < 2) continue;
       const p = ctx.project(b.v, ctx.V, ctx.f);
       if (!p) continue;
-      // screen -> analysis pixel
-      const k = ctx.scale * (this.video.videoWidth / aw);
       const u = (p[0] - ctx.cx) / k + aw / 2, v = (p[1] - ctx.cy) / k + ah / 2;
-      const rad = (ctx.f * Math.tan(20 * Math.PI / 180)) / k; // search radius: 20°
+      const rad = fA * Math.tan(18 * D2R); // search radius: 18°
       if (u < -rad || v < -rad || u > aw + rad || v > ah + rad) continue;
-      const blob = findBlob(px, aw, ah, u, v, rad);
-      if (!blob) continue;
-      const area = (b.id === 'Sun' ? 0.03 : 0.012) * aw * ah;
-      if (blob.n > area || blob.compact < 0.35) continue;
-      // blob centroid -> screen -> world direction with our current model
-      const x = (blob.u - aw / 2) * k + ctx.cx, y = (blob.v - ah / 2) * k + ctx.cy;
-      const V = ctx.V, rx = (x - ctx.cx) / ctx.f, ry = -(y - ctx.cy) / ctx.f, rz = -1;
-      const w = [V[0] * rx + V[3] * ry + V[6] * rz, V[1] * rx + V[4] * ry + V[7] * rz, V[2] * rx + V[5] * ry + V[8] * rz];
-      const az = Math.atan2(w[0], w[1]) * 180 / Math.PI;
-      const alt = Math.asin(w[2] / Math.hypot(...w)) * 180 / Math.PI;
-      const dAz = ((b.az - az + 540) % 360) - 180, dAlt = b.alt - alt;
-      if (Math.abs(dAlt) > 7) continue; // altitude comes from gravity and is reliable: too far = not the body
-      this.headSamples.push({ d: dAz, t: ctx.now, name: b.es });
-      this.headSamples = this.headSamples.filter(s => ctx.now - s.t < 2500);
-      if (this.headSamples.length >= 6) {
-        const ds = this.headSamples.map(s => s.d), m = median(ds), mad = median(ds.map(x => Math.abs(x - m)));
-        if (mad < 0.8 && Math.abs(m) > 0.3) { ctx.onHeading(m * 0.8, b.es); this.headSamples = []; }
-      }
+      const hit = isSun ? findSun(px, aw, ah, u, v, rad, fA) : findMoon(px, aw, ah, u, v, rad, fA);
+      if (!hit) continue;
+      this.sample(ctx, [{ o: [(hit.u - aw / 2) * k, (hit.v - ah / 2) * k], v: b.v.slice() }], isSun ? 'sun' : 'moon');
       return;
     }
   }
+}
+
+// The Sun in a daylight frame: the centre of the largest saturated core near where the model expects it.
+// Saturated clouds and glare surround it, so the core is found as the densest saturated disc of ~1.2°.
+export function findSun(px, aw, ah, u, v, rad, fA) {
+  let peak = 0;
+  for (let i = 0; i < px.length; i++) if (px[i] > peak) peak = px[i];
+  if (peak < 235) return null;
+  const thr = Math.max(235, peak - 6);
+  const sat = new Uint8Array(px.length);
+  let total = 0;
+  for (let i = 0; i < px.length; i++) if (px[i] >= thr) { sat[i] = 1; total++; }
+  if (total > px.length * 0.3) return null; // overexposed frame: no reliable centre
+  const I = new Uint32Array((aw + 1) * (ah + 1));
+  for (let y = 0; y < ah; y++) { let row = 0; for (let x = 0; x < aw; x++) { row += sat[y * aw + x]; I[(y + 1) * (aw + 1) + x + 1] = I[y * (aw + 1) + x + 1] + row; } }
+  const box = (x, y, r) => {
+    const x0 = Math.max(0, x - r), x1 = Math.min(aw, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(ah, y + r + 1);
+    if (x1 <= x0 || y1 <= y0) return [0, 1];
+    return [I[y1 * (aw + 1) + x1] - I[y0 * (aw + 1) + x1] - I[y1 * (aw + 1) + x0] + I[y0 * (aw + 1) + x0], (x1 - x0) * (y1 - y0)];
+  };
+  const rc = Math.max(1, Math.round(fA * Math.tan(1.2 * D2R)));
+  let best = -1, bx = 0, by = 0;
+  const x0 = Math.max(0, Math.floor(u - rad)), x1 = Math.min(aw - 1, Math.ceil(u + rad));
+  const y0 = Math.max(0, Math.floor(v - rad)), y1 = Math.min(ah - 1, Math.ceil(v + rad));
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    if (!sat[y * aw + x] || (x - u) ** 2 + (y - v) ** 2 > rad * rad) continue;
+    const [n] = box(x, y, rc);
+    if (n > best) { best = n; bx = x; by = y; }
+  }
+  if (best < 0) return null;
+  const [n0, a0] = box(bx, by, rc);
+  if (n0 / a0 < 0.5) return null; // no solid core: a bright cloud edge, not the Sun
+  // centroid of the saturated pixels within 2.5 core radii, twice
+  let cxs = bx + 0.5, cys = by + 0.5;
+  const R = rc * 2.5;
+  for (let it = 0; it < 2; it++) {
+    let su = 0, sv = 0, n = 0;
+    for (let y = Math.max(0, Math.floor(cys - R)); y <= Math.min(ah - 1, Math.ceil(cys + R)); y++)
+      for (let x = Math.max(0, Math.floor(cxs - R)); x <= Math.min(aw - 1, Math.ceil(cxs + R)); x++)
+        if (sat[y * aw + x] && (x + 0.5 - cxs) ** 2 + (y + 0.5 - cys) ** 2 <= R * R) { su += x + 0.5; sv += y + 0.5; n++; }
+    if (!n) return null;
+    cxs = su / n; cys = sv / n;
+  }
+  return { u: cxs, v: cys };
+}
+
+// The Moon on a night frame: a compact bright blob whose size fits the Moon (plus some glare).
+export function findMoon(px, aw, ah, u, v, rad, fA) {
+  let n = 0;
+  for (let i = 0; i < px.length; i++) if (px[i] > 235) n++;
+  if (n === 0 || n > px.length * 0.04) return null; // nothing bright, or a bright scene
+  const blob = findBlob(px, aw, ah, u, v, rad);
+  if (!blob || blob.compact < 0.35) return null;
+  const rMax = Math.max(2, fA * Math.tan(2.5 * D2R));
+  if (blob.n > Math.PI * rMax * rMax) return null; // far bigger than the Moon: a lamp or a window
+  return blob;
+}
+
+// Pairs detected points with catalogue stars: vote for the shift, then refine shift and scale.
+// det: [{o}], cat: [{v, p}] (p = model screen offset). Returns [{o, v}] (4+ pairs) or null.
+export function matchStars(det, cat, f) {
+  const bs = f * Math.tan(0.7 * D2R), maxS = f * Math.tan(12 * D2R);
+  // The field of view may be off too: vote at several scales and keep the clearest peak.
+  let best = 0, second = 0, bestKey = 0, bins = null, s = 1;
+  for (const sc of [0.84, 0.9, 0.95, 1, 1.05, 1.11, 1.18]) {
+    const B = new Map();
+    for (let i = 0; i < det.length; i++) for (let j = 0; j < cat.length; j++) {
+      const dx = det[i].o[0] - sc * cat[j].p[0], dy = det[i].o[1] - sc * cat[j].p[1];
+      if (dx * dx + dy * dy > maxS * maxS) continue;
+      const key = (Math.round(dx / bs) + 500) * 1000 + Math.round(dy / bs) + 500;
+      if (!B.has(key)) B.set(key, []);
+      B.get(key).push({ i, j, dx, dy });
+    }
+    const around = key => { const out = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = B.get(key + a * 1000 + b); if (l) out.push(...l); } return out; };
+    const score = list => Math.min(new Set(list.map(h => h.i)).size, new Set(list.map(h => h.j)).size);
+    let b1 = 0, k1 = 0, b2 = 0;
+    const scores = [];
+    for (const key of B.keys()) { const sc2 = score(around(key)); scores.push([key, sc2]); if (sc2 > b1) { b1 = sc2; k1 = key; } }
+    for (const [key, sc2] of scores) {
+      const dx = Math.abs(Math.floor(key / 1000) - Math.floor(k1 / 1000)), dy = Math.abs((key % 1000) - (k1 % 1000));
+      if (dx > 2 || dy > 2) b2 = Math.max(b2, sc2);
+    }
+    if (b1 > best || (b1 === best && b2 < second)) { best = b1; second = b2; bestKey = k1; bins = B; s = sc; }
+  }
+  if (best < 4 || best < second + 2) return null;
+  const around = key => { const out = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = bins.get(key + a * 1000 + b); if (l) out.push(...l); } return out; };
+  const hits = around(bestKey);
+  let tx = median(hits.map(h => h.dx)), ty = median(hits.map(h => h.dy));
+  let pairs = null;
+  for (const tolDeg of [1.0, 0.5, 0.35]) {
+    const tol = f * Math.tan(tolDeg * D2R);
+    const cand = [];
+    for (let j = 0; j < cat.length; j++) {
+      const qx = s * cat[j].p[0] + tx, qy = s * cat[j].p[1] + ty;
+      for (let i = 0; i < det.length; i++) { const e = Math.hypot(det[i].o[0] - qx, det[i].o[1] - qy); if (e < tol) cand.push({ i, j, e }); }
+    }
+    cand.sort((a, b) => a.e - b.e);
+    const ui = new Set(), uj = new Set();
+    pairs = [];
+    for (const c of cand) if (!ui.has(c.i) && !uj.has(c.j)) { ui.add(c.i); uj.add(c.j); pairs.push(c); }
+    if (pairs.length < 4) return null;
+    // shift and scale: o = s * p + t
+    let mpx = 0, mpy = 0, mox = 0, moy = 0;
+    for (const c of pairs) { mpx += cat[c.j].p[0]; mpy += cat[c.j].p[1]; mox += det[c.i].o[0]; moy += det[c.i].o[1]; }
+    mpx /= pairs.length; mpy /= pairs.length; mox /= pairs.length; moy /= pairs.length;
+    let num = 0, den = 0;
+    for (const c of pairs) { const ax = cat[c.j].p[0] - mpx, ay = cat[c.j].p[1] - mpy; num += ax * (det[c.i].o[0] - mox) + ay * (det[c.i].o[1] - moy); den += ax * ax + ay * ay; }
+    s = den > (0.08 * f) ** 2 ? Math.max(0.7, Math.min(1.4, num / den)) : 1;
+    tx = mox - s * mpx; ty = moy - s * mpy;
+  }
+  let err = 0;
+  for (const c of pairs) err += (det[c.i].o[0] - (s * cat[c.j].p[0] + tx)) ** 2 + (det[c.i].o[1] - (s * cat[c.j].p[1] + ty)) ** 2;
+  if (Math.sqrt(err / pairs.length) > f * Math.tan(0.3 * D2R)) return null;
+  return pairs.map(c => ({ o: det[c.i].o.slice(), v: cat[c.j].v }));
 }
 
 // Point sources: residual over a 15 px box-blurred background, local maximum in 5x5, small footprint.

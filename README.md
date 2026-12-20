@@ -29,14 +29,22 @@ image in the browser. Free, with no ads, no accounts and nothing to install.
 - **Live aircraft.** ADS-B positions extrapolated between updates, with type, altitude, speed and
   heading. The registered route of a flight is shown only if it matches the aircraft's actual
   position and heading. Flights in range can be found in the search by callsign or registration.
-- **Automatic calibration.** The field of view is measured from image motion; the compass is
-  corrected when the Moon, the Sun or a pattern of bright stars is in view; pointing the phone at a
-  ceiling is detected and calibration pauses.
+- **Automatic sky alignment.** While you hold the phone still with the Sun, the Moon or a group of
+  bright stars in view, the app finds them in the camera image and fits the compass, a vertical
+  correction and the field of view to where they really are. Until then, a first field-of-view
+  estimate comes from image motion. Pointing the phone at a ceiling is detected and calibration
+  pauses.
+- **Drawing in step with the camera.** The sky is drawn with the orientation at the moment the
+  camera frame on screen was captured, so it does not run ahead of the image when you turn. By day,
+  over the camera, only what can really be seen is highlighted, and the Sun and the Moon are drawn
+  as rings of their real size so you can check the alignment.
 - **Aim and search.** The object nearest the reticle is named on screen; search covers planets,
   stars, constellations, Messier objects, satellites and aircraft in range, and an arrow guides you
   to the result.
 - **Object sheets** with positions, physical data and a Spanish Wikipedia summary.
-- **Night mode** (red filter), manual location, manual compass and field-of-view adjustment.
+- **Night mode** (red filter), manual location, and manual alignment: drag the drawn sky onto the
+  real one (compass and vertical correction) and pinch to adjust the field of view, or use the
+  sliders in the settings.
 
 ## How it works
 
@@ -49,7 +57,8 @@ In short:
 - The device orientation becomes a smoothed quaternion, corrected from magnetic to true north with
   the World Magnetic Model; on iOS the heading comes from `webkitCompassHeading`.
 - A pinhole projection with the camera's field of view, rotated with the screen, puts every object
-  on a 2D canvas.
+  on a 2D canvas. Compass, vertical correction and field of view are fitted by least squares to the
+  Sun, the Moon or star patterns found in the camera image, analysed on the device.
 - A Web Worker propagates satellites with satellite.js; the main thread interpolates between
   positions 2 seconds apart, so motion is smooth at full frame rate.
 - Three caching proxies on the server fetch TLEs, aircraft and routes, so upstream services see one
@@ -174,11 +183,13 @@ nginx); use it as an example only.
 
 ## Tests
 
-The tests are plain Node scripts with synthetic camera frames, no test framework:
+The tests are plain Node scripts with synthetic camera frames, no test framework. `npm test` runs
+all three:
 
 ```sh
-node tests/stars.test.mjs     # star-pattern compass, indoor detection (a few seconds)
-node tests/autocal.test.mjs   # field of view from image motion, compass from the Moon (slower, up to a couple of minutes)
+node tests/skycal.test.mjs    # sky alignment with the Sun, the Moon and star patterns (a few seconds)
+node tests/indoor.test.mjs    # indoor detection (under a second)
+node tests/autocal.test.mjs   # field of view from image motion (slower, up to a couple of minutes)
 ```
 
 Each check prints `OK` or `FAIL`, and the script exits with code 1 if any check fails. Before opening a pull request, also run `npm run build`.
@@ -192,11 +203,12 @@ fuentes/, privacidad/, aviso-legal/, tecnologia/, 404.html   static pages (Spani
 src/app/
   main.js               state, view model, canvas renderer, gestures, aiming, search, panels
   astro.js              catalogue, J2000 to local horizon, refraction, Sun/Moon/planets
-  orientation.js        device orientation, iOS compass, magnetic declination, smoothing
+  orientation.js        device orientation, iOS compass, magnetic declination, smoothing, view matrix
   sats.worker.js        TLE parsing, SGP4, sunlit test, tracks and passes (Web Worker)
   aircraft.js           ADS-B polling and extrapolation
   routes.js             flight route lookup and plausibility check
-  autocal.js            automatic field of view and compass calibration, indoor detection
+  autocal.js            camera-frame analysis: Sun, Moon and star detection, image-motion FOV, indoor detection
+  skycal.js             least-squares fit of compass, vertical correction and field of view
   info.js               object sheets and Wikipedia summaries
   app.css
 src/site/               shared styles and scripts for the landing and static pages

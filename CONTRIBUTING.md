@@ -9,7 +9,8 @@ easy to maintain.
   (for example "Pixel 8, Android 15, Chrome 131"). Wrong positions are much easier to fix with the
   time, your approximate location (a city is enough) and the object involved.
 - **Compass or alignment problems.** Mention whether the "Brújula imprecisa" or indoor notice was
-  showing, and the field of view and compass values from the settings panel.
+  showing, and the compass correction, vertical correction, field of view and "Última alineación"
+  values from the settings panel.
 - **Ideas.** Open an issue before writing a large feature, so we can agree on the approach first.
 
 Please do not post your exact coordinates in public issues.
@@ -50,8 +51,11 @@ Please do not post your exact coordinates in public issues.
 
 ```sh
 npm run build                 # must succeed
-node tests/stars.test.mjs     # every line must end in OK
-node tests/autocal.test.mjs   # slower, run it when you touch src/app/autocal.js
+npm test                      # every line must end in OK
+# or one by one:
+node tests/skycal.test.mjs    # sky alignment (src/app/skycal.js, src/app/autocal.js)
+node tests/indoor.test.mjs    # indoor detection
+node tests/autocal.test.mjs   # field of view from image motion, slower
 ```
 
 Please avoid running `npm run dev` in a reload loop: its proxy fetches satellite data from CelesTrak
